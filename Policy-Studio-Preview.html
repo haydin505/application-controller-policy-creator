@@ -142,6 +142,7 @@ h3 { font-size:18px; font-weight:650; letter-spacing:-.35px }
 .dactions { padding:13px 22px; display:flex; align-items:center; justify-content:flex-end; gap:9px; background:#fafcfd; border-top:1px solid var(--line); position:sticky; bottom:0 }
 .summary { margin:15px 0 0; padding:12px; border-radius:8px; background:#f1f7f8; overflow-wrap:anywhere; font-size:13px }
 .summary div { margin-top:4px; font:12px var(--mono); color:#486172 }
+.summary p { margin-top:6px }
 .details { display:grid; grid-template-columns:auto minmax(0,1fr); font-size:13px; gap:10px 15px; margin:16px 0 }
 .details dt { color:var(--muted) }
 .details dd { font-weight:600; margin:0; min-width:0 }
@@ -242,9 +243,59 @@ h3 { font-size:18px; font-weight:650; letter-spacing:-.35px }
     .rule select { font-size:12px }
     .toolbar button { font-size:11.5px }
 }
- .drop .actions { display:grid; grid-template-columns:1fr 1fr }
+.drop .actions { display:grid; grid-template-columns:1fr 1fr }
 #sampleDrop { grid-column:1/-1 }
 @media (min-width:621px) and (max-width:900px) { .drop .actions { grid-template-columns:1fr } }
+.modeLine, .filtersLine, #filters, #bulk { flex-wrap:wrap; gap:7px }
+.segmented { padding:3px; display:flex; gap:2px; background:#edf2f4; border:1px solid var(--line); border-radius:10px }
+.segmented button { background:transparent; color:var(--secondary); border-color:transparent; min-height:30px; padding:5px 14px }
+.segmented button[aria-pressed=true] { color:var(--accent2); background:white; border-color:#c4d8d5; box-shadow:0 1px 3px #0e393916 }
+#modeHint, #scope { color:var(--secondary); font-size:13px; margin-top:6px }
+#baseline { background:#f5f7fb; border:1px solid #e0e6ef; border-radius:9px; padding:12px 16px; margin-top:12px }
+#baseline label { font-size:13px; font-weight:600 }
+#template { width:auto; max-width:100%; min-height:34px }
+#baseline .flex { flex-wrap:wrap }
+.audit { margin-left:auto; font-weight:600; font-size:12px; padding:4px 10px; background:#e0ebfc; color:#284f82; border-radius:12px }
+.filtersLine { margin-bottom:10px }
+#filters { gap:4px }
+#filters button, #bulk button { min-height:30px; font-size:12px; border-radius:6px; padding:5px 8px; gap:5px }
+#filters button { color:var(--secondary); border-color:transparent; background:#f3f6f7 }
+#filters button:hover { border-color:#b4c4cb }
+#filters button[aria-pressed=true] { color:var(--accent2); background:var(--mint); border-color:#a7d8cf }
+#filters span { font-variant-numeric:tabular-nums; font-weight:400 }
+#bulk { font-size:12px; color:var(--muted); gap:5px }
+#bulk button:disabled { color:#677980 }
+#bulk button:not(:disabled) { border-color:#bfced3; color:#345360 }
+#baseSource { display:flex; align-items:center; gap:5px; flex-wrap:wrap }
+#baseLabel { font-size:12.5px; font-weight:600; color:#415862 }
+#changeBase { padding:0; min-height:17px; color:var(--accent2); font-size:12px; text-decoration:underline; text-underline-offset:2px }
+#guid { margin-top:5px }
+#baseDetails { align-self:center; color:var(--secondary); font-size:13px; margin-top:15px }
+#baseDetails b { display:block; color:var(--ink) }
+#generatedId { display:block; margin-top:4px; overflow-wrap:anywhere }
+#extend { white-space:normal }
+@media (max-width:960px) {
+    #filters { width:100% }
+    #bulk { margin-top:2px }
+    #baseSource { gap:3px }
+}
+@media (max-width:735px) {
+    #baseDetails { margin-top:0 }
+    .filtersLine { gap:10px }
+    #bulk button, #filters button { min-height:35px }
+}
+@media (max-width:620px) {
+    .segmented { width:100% }
+    .segmented button { flex:1; min-height:35px }
+    #filters, #bulk { gap:6px }
+    #filters button { flex:auto }
+    #bulk { width:100% }
+    #bulk button { flex:1 }
+    #bulk span { width:100% }
+    #baseline { padding:10px }
+    #template { width:100% }
+    .audit { margin:0 }
+}
 </style>
 </head>
 <body>
@@ -275,7 +326,25 @@ h3 { font-size:18px; font-weight:650; letter-spacing:-.35px }
 <button class="plain" id="reset"><svg class="ico" aria-hidden="true"><use href="#i-reset"/></svg>Reset demo</button>
 </header>
 <section>
-<h2><span class="step">1</span>Add applications</h2>
+<div class="modeLine between flex">
+<h2><span class="step">1</span>Choose your policy</h2>
+<div class="segmented" role="group" aria-label="Policy type">
+<button id="supplemental" aria-pressed="true">Supplemental</button>
+<button id="newBase" aria-pressed="false">New base</button>
+</div>
+</div>
+<p id="modeHint" role="status"></p>
+<div id="baseline" hidden>
+<div class="flex">
+<label for="template">Microsoft template</label>
+<select id="template" aria-describedby="scope">
+<option value="DefaultWindows">Default Windows (recommended)</option>
+<option value="AllowMicrosoft">Allow Microsoft</option>
+</select>
+<span class="audit">Audit mode</span>
+</div>
+<p id="scope" role="status"></p>
+</div>
 <div class="drop">
 <svg class="illustration" viewBox="0 0 76 64" fill="none" aria-hidden="true">
 <path d="M6 49V16c0-3 2-5 5-5h15l7 7h24c4 0 6 2 6 6v24c0 4-3 6-6 6H12c-4 0-6-2-6-5z" fill="#9bded0" stroke="#148d7c" stroke-width="1.5"/>
@@ -285,9 +354,9 @@ h3 { font-size:18px; font-weight:650; letter-spacing:-.35px }
 <path d="m6 49 6-21c.6-2 2-3 5-3h45c3 0 5 2 4 5l-6 21c-.5 2-2 3-5 3H11c-4 0-6-2-5-5z" fill="#cef1e7" stroke="#148d7c" stroke-width="1.5"/>
 <circle cx="57" cy="48" r="13" fill="#007766" stroke="#f4fbf9" stroke-width="3"/><path d="M57 43v10m-5-5h10" stroke="white" stroke-width="2" stroke-linecap="round"/>
 </svg>
-<div><b>Drag an app folder and base XML into the Windows app</b>
+<div><b>Try apps, installation folders and base XML</b>
 <p id="dropResult" role="status">Try a sample drop with the LayerWorks folder and DesignBase.xml.</p>
-<p>This preview ignores real files. No commands needed.</p></div>
+<p>Drag real files into the Windows app. This preview uses only samples.</p></div>
 <div class="actions">
 <button id="sampleDrop" class="primary"><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg>Try sample drop</button>
 <button id="addFiles"><svg class="ico" aria-hidden="true"><use href="#i-file"/></svg>Add files</button>
@@ -303,12 +372,27 @@ h3 { font-size:18px; font-weight:650; letter-spacing:-.35px }
 <p><b>FilePublisher</b> covers a specific signed file at or above its minimum version from the same publisher. It can cover future updates. Use it when you trust the vendor’s updates for that file.</p>
 <p><b>Hash</b> covers a specific build. Use it for an unsigned file you have independently checked or to restrict a signed application to one build. Review it again when the file changes.</p>
 <p><b>Invalid signatures</b> stay excluded. Selecting visible signed files respects your current search. Clearing or removing applies to all selected rows, even hidden ones.</p>
+<p><b>Bulk edits</b> affect checked rows that match the search and active filter. Hash only pins those files to one build. Restore recommended lets eligible signed files use FilePublisher again.</p>
 </div>
 <div class="toolbar">
 <div class="find"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><input id="search" type="search" placeholder="Find a file or publisher" aria-label="Search sample files and publishers" autocomplete="off" spellcheck="false"></div>
 <button id="selectSigned" class="tint"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>Select visible signed</button>
 <button id="clear" class="plain">Clear selection</button>
 <button id="remove" class="plain red"><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg>Remove selected</button>
+</div>
+<div class="filtersLine flex between">
+<div id="filters" class="flex" role="group" aria-label="Filter files">
+<button data-filter="all">All <span></span></button>
+<button data-filter="selected">Selected <span></span></button>
+<button data-filter="eligible">FilePublisher eligible <span></span></button>
+<button data-filter="unsigned">Unsigned <span></span></button>
+<button data-filter="blocked">Blocked <span></span></button>
+</div>
+<div class="flex" id="bulk" role="group" aria-label="Edit visible selections">
+<span id="bulkCount"></span>
+<button id="hashOnly" aria-describedby="bulkCount">Hash only</button>
+<button id="restoreRules" aria-describedby="bulkCount">Restore recommended</button>
+</div>
 </div>
 <div class="list" role="table" aria-label="Sample rules">
 <div class="head" role="row"><span role="columnheader">Include</span><span role="columnheader">File</span><span role="columnheader">Verified publisher</span><span role="columnheader">Rule</span></div>
@@ -324,7 +408,14 @@ h3 { font-size:18px; font-weight:650; letter-spacing:-.35px }
 <h2><span class="step">3</span>Review your WDAC draft</h2>
 <div class="fields">
 <label>Policy name<input id="name" type="text" value="Vahdet-Design-Apps" maxlength="80" aria-describedby="nameError" autocomplete="off" spellcheck="false"></label>
-<label><span id="baseLabel">Base policy ID · Sample</span><input type="text" id="guid" readonly value="11111111-2222-4333-8444-555555555555" aria-label="Sample base policy ID"></label>
+<div id="target">
+<div id="baseSource">
+<label id="baseLabel" for="guid">Base policy ID · Sample</label>
+<button class="plain" id="changeBase">Use sample XML</button>
+</div>
+<input type="text" id="guid" readonly value="11111111-2222-4333-8444-555555555555" aria-label="Sample base policy ID">
+</div>
+<div id="baseDetails" hidden><b id="baseSummary"></b>Audit mode · New policy ID at generation</div>
 <button class="primary" id="export"><svg class="ico" aria-hidden="true"><use href="#i-out"/></svg>Review draft</button>
 </div>
 <p role="alert" class="danger" id="nameError" hidden></p>
@@ -334,7 +425,12 @@ h3 { font-size:18px; font-weight:650; letter-spacing:-.35px }
 <dialog id="modal" aria-labelledby="dialogTitle">
 <div class="dhead"><h3 id="dialogTitle"></h3><button id="close" class="plain" aria-label="Close dialog"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button></div>
 <div id="dbody"></div>
-<div class="dactions"><button id="cancel">Cancel</button><button id="confirm" class="primary">Add</button><button id="generate" class="primary" hidden>Generate XML draft</button></div>
+<div class="dactions">
+<button id="cancel">Cancel</button>
+<button id="extend" hidden>Start supplemental from this base…</button>
+<button id="confirm" class="primary">Add</button>
+<button id="generate" class="primary" hidden>Generate XML draft</button>
+</div>
 </dialog>
 <noscript>This interactive preview requires JavaScript. Use the Windows app to review actual files.</noscript>
 <script>
@@ -368,7 +464,59 @@ const library = [
 const initialized = row=>({...row,chosen:false,rule:row.defaultRule});
 const sampleFolder=library.filter(f=>f.folder==='LayerWorks');
 const initialHint=$('dropResult').textContent;
-let files=[], visible=[], popupAction=null, sampleBase=false;
+const templates={
+    DefaultWindows:{
+        name:'Default Windows',
+        scope:'Trusts Windows components, Store apps and WHQL-certified drivers. Review these built-in allowances alongside any extra files you select.'
+    },
+    AllowMicrosoft:{
+        name:'Allow Microsoft',
+        scope:'Extends the Windows baseline to all Microsoft-signed software. This broader trust can include apps you did not select.'
+    }
+};
+const filters={
+    all:()=>true,
+    selected:f=>f.chosen,
+    eligible:f=>f.verified,
+    unsigned:f=>!f.verified&&!f.blocked,
+    blocked:f=>f.blocked
+};
+const filterButtons=document.querySelectorAll('#filters button');
+const designBase={file:'DesignBase.xml',id:'22222222-3333-4444-8555-666666666666'};
+let files=[], matches=[], visible=[], popupAction=null, targetBase=null;
+let newBase=false, activeFilter='all';
+function setPolicyMode(isBase) {
+    newBase=isBase;
+    if(newBase && $('name').value==='Vahdet-Design-Apps') $('name').value='Vahdet-Design-Base';
+    if(!newBase && $('name').value==='Vahdet-Design-Base') $('name').value='Vahdet-Design-Apps';
+    $('supplemental').setAttribute('aria-pressed',String(!newBase));
+    $('newBase').setAttribute('aria-pressed',String(newBase));
+    $('baseline').hidden=$('baseDetails').hidden=!newBase;
+    $('target').hidden=newBase;
+    $('modeHint').textContent=newBase ?
+        'Start with an audit policy. App rules are optional. A sample XML drop switches back to Supplemental.' :
+        'Extend one existing policy. Use its base XML or a verified policy ID, then select at least one file.';
+    const template=templates[$('template').value];
+    $('scope').textContent=template.scope;
+    $('baseSummary').textContent=template.name;
+    $('baseLabel').textContent='Base policy ID · '+(targetBase?targetBase.file:'Sample');
+    $('changeBase').textContent=targetBase?'Use sample ID':'Use sample XML';
+    $('guid').value=targetBase?targetBase.id:$('guid').defaultValue;
+    $('dropResult').textContent=!newBase && targetBase && targetBase!==designBase ?
+        'Your sample Base.xml is linked. Choose Add files or Add folder to extend it.' : initialHint;
+}
+function clearFilters() {
+    activeFilter='all';
+    $('search').value='';
+}
+function updateVisibleRules(hashOnly) {
+    for(const f of visible) {
+        if(!f.chosen || !f.verified) continue;
+        f.rule=hashOnly?'Hash':f.defaultRule;
+        $('s'+f.id).value=f.rule;
+    }
+    sync();
+}
 function selected() { return files.filter(f=>f.chosen&&!f.blocked) }
 function selectionInfo(){
     const chosen=selected();
@@ -382,17 +530,27 @@ function validName() {
     return /^[\p{L}\p{Nd}][\p{L}\p{Nd} ._()-]{0,79}$/u.test($('name').value.trim());
 }
 function sync() {
-    $('sampleDrop').disabled=sampleBase && sampleFolder.every(s=>files.some(f=>s.id===f.id));
+    $('sampleDrop').disabled=!newBase && targetBase===designBase && sampleFolder.every(s=>files.some(f=>s.id===f.id));
     const {chosen,unsigned,hidden,counts}=selectionInfo();
-    const filtered=Boolean($('search').value.trim());
+    const filtered=Boolean($('search').value.trim()) || activeFilter!=='all';
+    for(const button of filterButtons) {
+        const key=button.dataset.filter;
+        button.setAttribute('aria-pressed',String(activeFilter===key));
+        button.querySelector('span').textContent=matches.filter(filters[key]).length;
+    }
+    const checked=visible.filter(f=>f.chosen);
+    $('bulkCount').textContent=checked.length+' selected in view';
+    $('hashOnly').disabled=!checked.some(f=>f.rule!=='Hash');
+    $('restoreRules').disabled=!checked.some(f=>f.rule!==f.defaultRule);
     $('showAll').hidden=!filtered;
     $('counts').innerHTML='<strong>'+chosen.length+' of '+files.length+' selected</strong> · '+counts+
         (filtered?' · '+visible.length+' shown':'')+
         (hidden?' · <b class="caution">'+hidden+' hidden '+(hidden===1?'selection':'selections')+'</b>':'');
     $('notice').classList.toggle('caution',unsigned>0);
     $('notice').textContent=unsigned ? unsigned+' unsigned · Check the source before approval.' :
+        newBase ? (chosen.length?'Review the template and extra rules.':'Ready to review the template alone.') :
         chosen.length ? 'Next, check the base ID and review your draft.' :
-        files.length ? 'Inspect file names and check the files to include.' : 'Add sample files to begin.';
+        files.length ? 'Click a name for details. Check files to include them.' : 'Add sample files to begin.';
     const valid=validName();
     $('nameError').hidden=valid;
     const error=valid?'':'Start with a letter or number. You can also use spaces, periods, underscores, parentheses and hyphens.';
@@ -400,7 +558,7 @@ function sync() {
     $('name').setAttribute('aria-invalid',String(!valid));
     $('selectSigned').disabled=!visible.some(f=>f.verified&&!f.chosen);
     $('clear').disabled=$('remove').disabled=chosen.length===0;
-    $('export').disabled=!chosen.length || !valid;
+    $('export').disabled=!valid || (!newBase && (!chosen.length || !$('guid').value));
     const full=library.every(s=>files.some(f=>s.id===f.id));
     $('addFiles').disabled=$('addFolder').disabled=full;
     for(const f of visible){
@@ -431,7 +589,8 @@ function inspectFile(f) {
 }
 function render() {
     const q=$('search').value.trim().toLowerCase();
-    visible=files.filter(f=>[f.path,f.name,f.publisher,f.state].join(' ').toLowerCase().includes(q));
+    matches=files.filter(f=>[f.path,f.name,f.publisher,f.state].join(' ').toLowerCase().includes(q));
+    visible=matches.filter(filters[activeFilter]);
     $('rows').innerHTML=visible.map(f=>{
         const rule=f.verified?'<select id="s'+f.id+'" aria-label="Rule for '+f.name+'"><option>FilePublisher</option><option>Hash</option></select>':
         '<span class="fixed '+(f.blocked?'danger':'')+'">'+icon(f.blocked?'stop':'hash')+f.rule+'</span>';
@@ -444,10 +603,17 @@ function render() {
         statusLabel(f)+'</div>'+
         '<div class="rule" role="cell">'+rule+'</div></div>';
     }).join('');
-    if(!visible.length) $('rows').innerHTML='<div role="row"><div role="cell" class="empty">'+(files.length?'No matching files. Clear the search to see all files.':'The list is empty. Add sample files or reset the demo.')+'</div></div>';
+    if(!visible.length) $('rows').innerHTML='<div role="row"><div role="cell" class="empty">'+(files.length?'No matching files. Use Show all files to clear filters.':'The list is empty. Add sample files or reset the demo.')+'</div></div>';
     for(const f of visible) {
         $('inspect'+f.id).onclick=()=>inspectFile(f);
-        $('c'+f.id).onchange=ev=>{ f.chosen=ev.target.checked&&!f.blocked; sync() };
+        $('c'+f.id).onchange=ev=>{
+            f.chosen=ev.target.checked&&!f.blocked;
+            if(activeFilter!=='selected') return sync();
+            const index=visible.indexOf(f);
+            render();
+            const next=visible[index]||visible[index-1];
+            (next?$('c'+next.id):$('showAll')).focus();
+        };
         if(f.verified){
             const s=$('s'+f.id);s.value=f.rule;
             s.onchange=ev=>{f.rule=ev.target.value;sync()};
@@ -456,15 +622,16 @@ function render() {
     sync();
 }
 function reset(){
-    sampleBase=false;
-    $('baseLabel').textContent='Base policy ID · Sample';
-    $('dropResult').textContent=initialHint;
+    targetBase=null;
+    $('template').value='DefaultWindows';
+    setPolicyMode(false);
+    clearFilters();
     files=library.slice(0,4).map(initialized);
-    $('name').value='Vahdet-Design-Apps';$('search').value='';
+    $('name').value='Vahdet-Design-Apps';
     $('guide').hidden=true;$('guideButton').setAttribute('aria-expanded','false');render();
 }
 function popup(title,content,action,fn,only=false) {
-    $('generate').hidden=true;
+    $('generate').hidden=$('extend').hidden=true;
     $('confirm').classList.add('primary');
     $('dialogTitle').textContent=title; $('dbody').innerHTML=content;
     $('cancel').hidden=only; $('confirm').textContent=action; $('confirm').disabled=false; popupAction=fn;
@@ -483,61 +650,95 @@ function picker(folder,fromDrop=false){
         '<p>'+(fromDrop?'Your drop was ignored. Select a sample instead. ': '')+(folder?'Each folder adds its remaining sample files.':'Choose one or more fictional files to review.')+'</p><ul class="modalList">'+controls+'</ul>',
         'Add to review',()=>{
             const picked=[...$('dbody').querySelectorAll('input:checked')].flatMap(i=>groups[Number(i.value)]).map(initialized);
-            files.push(...picked);$('search').value='';render();
+            files.push(...picked);clearFilters();render();
             if(picked.length)$('inspect'+picked[0].id).focus();
         });
     $('confirm').disabled=true;
     for(const el of $('dbody').querySelectorAll('input'))el.onchange=()=>{$('confirm').disabled=!$('dbody').querySelector('input:checked')};
 }
-$('sampleDrop').onclick=()=>{
+function loadSampleDrop() {
     const added=sampleFolder.filter(s=>!files.some(f=>s.id===f.id)).map(initialized);
     files.push(...added);
-    sampleBase=true;
-    $('baseLabel').textContent='Base policy ID · DesignBase.xml';
+    targetBase=designBase;
+    setPolicyMode(false);
+    clearFilters();
     $('dropResult').textContent='Sample base loaded from DesignBase.xml. Added '+added.length+' new '+(added.length===1?'file':'files')+'. Check the LayerWorks files below.';
     $('search').value='LayerWorks';
     render();
     $('inspect'+sampleFolder[0].id).focus();
+}
+$('sampleDrop').onclick=()=>{
+    if(targetBase && targetBase!==designBase) {
+        popup('Change the base policy?',
+            '<p>This sample drop includes DesignBase.xml. It will replace the link to your generated Base.xml for every selected file.</p>',
+            'Use DesignBase.xml',loadSampleDrop);
+    } else loadSampleDrop();
 };
 $('addFiles').onclick=()=>picker(false);
 $('addFolder').onclick=()=>picker(true);
 $('guideButton').onclick=()=>{$('guide').hidden=!$('guide').hidden;$('guideButton').setAttribute('aria-expanded',String(!$('guide').hidden))};
 $('search').oninput=render;
-$('showAll').onclick=()=>{ $('search').value=''; render(); $('search').focus() };
+$('showAll').onclick=()=>{ clearFilters(); render(); $('search').focus() };
+$('supplemental').onclick=()=>{setPolicyMode(false);sync()};
+$('newBase').onclick=()=>{setPolicyMode(true);sync()};
+$('changeBase').onclick=()=>{targetBase=targetBase?null:designBase;setPolicyMode(false);sync()};
+$('template').onchange=()=>{setPolicyMode(true);sync()};
+for(const button of filterButtons) {
+    button.onclick=()=>{activeFilter=button.dataset.filter;render()};
+}
+$('hashOnly').onclick=()=>updateVisibleRules(true);
+$('restoreRules').onclick=()=>updateVisibleRules(false);
 $('name').oninput=sync;
 $('selectSigned').onclick=()=>{visible.filter(f=>f.verified).forEach(f=>f.chosen=true);sync()};
-$('clear').onclick=()=>{files.forEach(f=>f.chosen=false);sync()};
+$('clear').onclick=()=>{files.forEach(f=>f.chosen=false);render()};
 $('remove').onclick=()=>{
     const {chosen,hidden}=selectionInfo();
     popup('Remove selected rows?',
         '<p>Remove '+chosen.length+' selected sample '+(chosen.length===1?'row':'rows')+
-        (hidden?', including '+hidden+' hidden by your search':'')+'? You can add the samples again.</p>',
+        (hidden?', including '+hidden+' hidden by your filters':'')+'? You can add the samples again.</p>',
         'Remove',()=>{
             files=files.filter(f=>!f.chosen);
-            $('search').value='';
+            clearFilters();
             render();
             $('search').focus();
         });
 };
 $('reset').onclick=reset;
+function samplePolicyId() {
+    // getRandomValues also works in offline documents without a secure origin.
+    const bytes=crypto.getRandomValues(new Uint8Array(16));
+    bytes[6]=(bytes[6]&15)|64;
+    bytes[8]=(bytes[8]&63)|128;
+    return Array.from(bytes,(n,i)=>([4,6,8,10].includes(i)?'-':'')+n.toString(16).padStart(2,'0')).join('');
+}
+function draftDescription(){
+    if(newBase) {
+        const template=templates[$('template').value];
+        return '<strong>New base · '+template.name+' · Audit mode</strong>'+
+            '<p>'+template.scope+'</p><p>Audit mode logs what the policy would block. The app creates a fresh base ID.</p>';
+    }
+    return '<strong>Supplemental · '+(targetBase?targetBase.file:'Sample policy ID')+'</strong>'+
+        '<div>'+(targetBase?targetBase.id:$('guid').defaultValue)+'</div><p>'+
+        (targetBase?'The sample base uses audit mode.':'The ID alone cannot verify audit mode or signing requirements.')+
+        ' The linked base controls enforcement.</p>';
+}
 $('export').onclick=()=>{
     const {chosen,unsigned,hidden,counts}=selectionInfo();
-    if(!chosen.length || !validName())return;
+    if($('export').disabled)return;
     const rules=chosen.map(f=>{
         const trust=f.rule==='FilePublisher' ? f.publisher+' · Version '+f.version+' or newer' :
             (f.publisher || 'Unsigned')+' · This build only';
         return '<li class="reviewItem"><div class="row"><b>'+f.name+'</b><em>'+f.rule+'</em></div>'+
             '<small class="'+(f.verified?'':'caution')+'">'+trust+'</small>'+
             '<small>'+f.path+f.name+'</small>'+
-            (!visible.includes(f)?'<small class="caution">Hidden by search</small>':'')+'</li>';
+            (!visible.includes(f)?'<small class="caution">Hidden by search or filter</small>':'')+'</li>';
     }).join('');
     popup('Review your sample draft',
-        '<p>Check the base policy ID and the trust granted to each file.</p>'+
-        '<div class="summary"><strong id="draftName"></strong><div>'+(sampleBase?'DesignBase.xml':'Sample base ID')+' · '+$('guid').value+'</div></div>'+
-        '<div class="reviewCounts">'+chosen.length+' selected · '+counts+'</div>'+
-        (hidden?'<div class="callout warning">Your search hid '+hidden+' selected '+(hidden===1?'file':'files')+'. This review includes every selection.</div>':'')+
+        '<strong id="draftName"></strong><div class="summary">'+draftDescription()+'</div>'+
+        '<div class="reviewCounts">'+(chosen.length?chosen.length+' selected · '+counts:'Template only · No extra application rules')+'</div>'+
+        (hidden?'<div class="callout warning">Your filters hid '+hidden+' selected '+(hidden===1?'file':'files')+'. This review includes every selection.</div>':'')+
         (unsigned?'<div class="callout warning"><strong>'+unsigned+' unsigned '+(unsigned===1?'file':'files')+'</strong>Verify the origin and contents of each unsigned file before approving its exact build.</div>':'')+
-        '<ul class="modalList">'+rules+'</ul>'+
+        (rules?'<ul class="modalList">'+rules+'</ul>':'')+
         '<p class="disclaimer">Preview only. No policy file was created and no Windows settings changed.</p>','Back',null,true);
     $('generate').hidden=false;
     $('confirm').classList.remove('primary');
@@ -546,13 +747,33 @@ $('export').onclick=()=>{
 };
 $('generate').onclick=()=>{
     const {chosen,counts}=selectionInfo();
+    const id=samplePolicyId();
+    const output=newBase?'Base.xml':'Supplemental.xml';
+    const scope=newBase?'Unsigned base policy in audit mode, including the selected Microsoft template.':'Unsigned WDAC rules linked to the chosen base policy.';
     popup('Sample draft preview',
-        '<div class="callout"><strong>Simulation complete</strong>'+chosen.length+' selected · '+counts+'</div>'+
+        '<div class="callout"><strong>Simulation complete</strong>'+(chosen.length?chosen.length+' selected · '+counts:'Template only')+'</div>'+
+        '<div class="summary">'+draftDescription()+'<div>New sample policy ID<code id="generatedId">'+id+'</code></div></div>'+
         '<p style="margin-top:14px">After validation, the Windows app saves two files in a new folder.</p>'+
-        '<ul class="modalList"><li class="reviewItem"><b>Supplemental.xml</b><small>Unsigned WDAC rules linked to the chosen base policy.</small></li>'+
+        '<ul class="modalList"><li class="reviewItem"><b>'+output+'</b><small>'+scope+'</small></li>'+
         '<li class="reviewItem"><b>Review.json</b><small>File identities, fingerprints, rule choices and the XML checksum.</small></li></ul>'+
         '<p class="disclaimer">Review both files independently. This demo created no files and made no policy changes.</p>',
         'Done',null,true);
+    if(newBase) {
+        $('extend').hidden=false;
+        $('extend').onclick=()=>popup('Start a supplemental draft?',
+            '<p>This clears your current file list and filters. The new draft will use the sample base you just generated.</p>'+
+            '<div class="summary"><strong>Base.xml · Audit mode</strong><div>'+id+'</div></div>',
+            'Start supplemental',()=>{
+                targetBase={file:'Base.xml',id};
+                files=[];
+                clearFilters();
+                $('template').value='DefaultWindows';
+                $('name').value='Vahdet-Design-Apps';
+                setPolicyMode(false);
+                render();
+                $('addFiles').focus();
+            });
+    }
     $('confirm').focus();
 };
 $('confirm').onclick=()=>{const fn=popupAction;$('modal').close();if(fn)fn()};

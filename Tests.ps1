@@ -32,6 +32,10 @@ function Invoke-TestWorker([string]$Mode,$Payload) {
 $scan=Invoke-TestWorker 'Scan' @('invalid','also relative')
 Check 'Scan worker reports skipped paths' ($scan.Problems.Count -eq 2 -and $scan.Rows.Count -eq 0)
 
+$refresh=Invoke-TestWorker 'Refresh' @('invalid')
+Check 'Worker rescan reports unavailable paths' ($refresh.Rows.Count -eq 0 -and $refresh.Problems.Count -eq 1)
+Reject 'Rescan cancellation' { Update-ReviewFiles @('unused') @{Cancel=$true} } 'canceled'
+
 $base = [guid]'11111111-1111-1111-1111-111111111111'
 $policy = [guid]'22222222-2222-2222-2222-222222222222'
 $ns = 'urn:schemas-microsoft-com:sipolicy'
@@ -101,6 +105,7 @@ $items = @([pscustomobject]@{ Rule='FilePublisher'; OriginalName='Demo.exe'; Ver
 $draft = @"
 <SiPolicy xmlns="$ns" PolicyType="Supplemental Policy">
   <PolicyID>{$policy}</PolicyID><BasePolicyID>{$base}</BasePolicyID>
+  <Rules><Rule><Option>Enabled:Unsigned System Integrity Policy</Option></Rule></Rules>
   <FileRules>
     <Allow ID="H" Hash="$('A'*64)" />
     <FileAttrib ID="F" FileName="Demo.exe" MinimumFileVersion="1.2.3.4" />
@@ -117,6 +122,9 @@ Reject 'Wrong target ID' { Test-Draft ([xml]$draft) ([guid]::NewGuid()) $items }
 Reject 'Reused base ID' { Test-Draft ([xml]$draft.Replace("$policy","$base")) $base $items } 'link'
 Reject 'Base policy output' { Test-Draft ([xml]$draft.Replace('Supplemental Policy','Base Policy')) $base $items } 'link'
 Reject 'Empty selection' { Test-Draft ([xml]$draft) $base @() }
+foreach ($option in 'Enabled:Managed Installer','Enabled:Intelligent Security Graph Authorization','Disabled:Runtime FilePath Rule Protection') {
+    Reject "Extra trust $option" { Test-Draft ([xml]$draft.Replace('Enabled:Unsigned System Integrity Policy',$option)) $base $items } 'options'
+}
 Reject 'Unapproved signer' { Test-Draft ([xml]$draft) $base @($items[1]) }
 Reject 'Unapproved hash' { Test-Draft ([xml]$draft) $base @($items[0]) }
 Reject 'Missing hash binding' { Test-Draft ([xml]$draft.Replace('<FileRuleRef RuleID="H"/>','')) $base $items }
@@ -207,8 +215,10 @@ Reject 'Alternative identity' { Test-Draft ([xml]$draft.Replace('ID="F" FileName
         $name=[IO.Path]::GetFileName($Path)
         [pscustomobject]@{
             Name=$name; Path=$Path; Fingerprint=(Get-FileHash -LiteralPath $Path).Hash
-            Included=$true; Eligible=$true; Signer='Demo'; Status=$status; Thumbprint=''
-            OriginalName=$name; Version='1.2.3.4'; Choices=@($choice); Choice=$choice
+            Included=$true; Eligible=$true; Signer=$(if ($signed) { 'Demo' } else { 'Unsigned' })
+            Status=$status; Thumbprint=$(if ($signed) { 'D'*40 } else { '' })
+            OriginalName=$(if ($signed) { $name } else { '' })
+            Version=$(if ($signed) { '1.2.3.4' } else { '' }); Choices=@($choice); Choice=$choice
         }
     }
     function Get-FileRules([string]$Path,[string]$Choice) { $Choice }
@@ -219,7 +229,14 @@ Reject 'Alternative identity' { Test-Draft ([xml]$draft.Replace('ID="F" FileName
             [IO.File]::WriteAllText($Xml,"<SiPolicy xmlns='$ns'><Signers><Signer><CertRoot Type='TBS' Value='$('B'*64)'/></Signer></Signers></SiPolicy>")
         } else { [IO.File]::WriteAllText($Xml,$draft) }
     }
-    function Set-DraftIdentity([string]$Xml,[guid]$BaseId,[string]$Name) {}
+    function Set-DraftIdentity([string]$Xml,[guid]$BaseId,[string]$Name) {
+        if ($mode -eq 'wrongName') { $Name='Unexpected name' }
+        $setting='  <Settings><Setting Provider="PolicyInfo" Key="Information" ValueName="Name"><Value><String>' + $Name + '</String></Value></Setting></Settings>'
+        $updated=[IO.File]::ReadAllText($Xml).Replace('</SiPolicy>',$setting+'</SiPolicy>')
+        $sample=[xml]$updated.Replace('Enabled:Unsigned System Integrity Policy','Enabled:Managed Installer')
+        $sample.SiPolicy.BasePolicyID=$BaseId.ToString('B')
+        $sample.Save($Xml)
+    }
     function Invoke-DraftCompilation([string]$Xml,[string]$Binary) {
         if ($mode -eq 'empty') { return }
         if ($mode -eq 'cancel') { $tracker.Cancel=$true }
@@ -252,6 +269,8 @@ Reject 'Alternative identity' { Test-Draft ([xml]$draft.Replace('ID="F" FileName
         Check 'Folder scan ignores contained XML' ($null -eq $folderScan.BaseInfo -and $folderScan.Rows.Count -eq 2)
         $overlap=Read-PolicyInputs @($signedFile,$folder,$scriptFile) $tracker
         Check 'Unique candidate progress' ($overlap.Rows.Count -eq 2 -and $tracker.Message -match 'Checking 2 of 2')
+        $refreshed=Update-ReviewFiles @($folder,$signedFile,(Join-Path $folder 'missing.exe')) $tracker
+        Check 'Rescan never expands replacement folders' ($refreshed.Rows.Count -eq 1 -and $refreshed.Problems.Count -eq 2)
         $other=Join-Path $folder 'Other.XML'
         try {
             [IO.File]::WriteAllText($other,'<unrelated/>')
@@ -264,7 +283,7 @@ Reject 'Alternative identity' { Test-Draft ([xml]$draft.Replace('ID="F" FileName
         Check 'Base digest' ($req.BaseInfo.SHA256 -eq (Get-FileHash -LiteralPath $baseFile).Hash)
         $req.Items[0].Thumbprint='changed'
         Reject 'Changed signer' { Export-PolicyDraft $req $tracker } 'trust changed'
-        $req.Items[0].Thumbprint=''
+        $req.Items[0].Thumbprint='D'*40
         $req.Items[0].Included=$false
         Reject 'Unchecked file' { Export-PolicyDraft $req $tracker } 'checked'
         $req.Items[0].Included=$true
@@ -280,11 +299,61 @@ Reject 'Alternative identity' { Test-Draft ([xml]$draft.Replace('ID="F" FileName
         Reject 'Base changed during export' { Export-PolicyDraft $req $tracker } 'Base XML changed'
         Check 'No incomplete output' ([IO.Directory]::GetDirectories($folder).Length -eq 0)
         $req.BaseInfo=Read-BasePolicy $baseFile
+        $mode='wrongName'
+        Reject 'No publication of a mismatched receipt' { Export-PolicyDraft $req $tracker } 'policy name'
+        Check 'Discarded mismatched pair' ([IO.Directory]::GetDirectories($folder).Length -eq 0)
         $mode='success'
         $dest=Export-PolicyDraft $req $tracker
         Check 'Exactly two outputs' ([IO.Directory]::GetFileSystemEntries($dest).Length -eq 2)
+        $newRequest=[pscustomobject]@{Mode='Base';Template='DefaultWindows';Name='Base under review'
+            BaseId=$base;BaseInfo=$null;Items=@();Folder=$folder}
+        Reject 'No stale target on a base' { Export-PolicyDraft $newRequest $tracker } 'existing base'
+        $newRequest.BaseId=$null
+        $verify=Join-Path $PSScriptRoot 'Test-DraftFolder.ps1'
+        $lastId=$null
+        foreach ($templateKey in 'DefaultWindows','AllowMicrosoft') {
+            $newRequest.Template=$templateKey
+            if ($templateKey -eq 'AllowMicrosoft') { $newRequest.Items=$req.Items }
+            $saved=Export-PolicyDraft $newRequest $tracker
+            try {
+                $proof=Invoke-TestWorker 'Verify' $saved
+                Check 'Base receipt matches XML' ($proof.PolicyType -eq 'Base Policy' -and $proof.Name -eq $newRequest.Name -and
+                    $proof.FileCount -eq $newRequest.Items.Count -and $proof.PolicyID -eq $proof.BasePolicyID -and $proof.PolicyID -ne $lastId)
+                $lastId=$proof.PolicyID
+                $link=[pscustomobject]@{Folder=$saved; PolicyId=$tracker.SavedId; XmlSHA256=$tracker.SavedHash}
+                $tested=Invoke-TestWorker 'Link' $link
+                Check 'Independent base ID and checksum' ($tested.SHA256 -eq $link.XmlSHA256 -and $link.PolicyId -eq $proof.PolicyID)
+                $childRequest=[pscustomobject]@{Mode='Supplemental'; Name='Linked apps'; Folder=$folder
+                    BaseId=$tested.Id; BaseInfo=$tested; Items=$req.Items}
+                $child=Export-PolicyDraft $childRequest $tracker
+                try {
+                    $extended=Invoke-TestWorker 'Verify' $child
+                    Check 'Linked pair keeps the generated base ID' ($extended.BasePolicyID -eq $proof.PolicyID -and
+                        $extended.PolicyID -ne $tested.Id -and $extended.FileCount -eq $req.Items.Count)
+                    $childReceipt=[IO.File]::ReadAllText((Join-Path $child 'Review.json')) | ConvertFrom-Json
+                    Check 'Linked receipt pins the generated XML' ($childReceipt.BaseSource.SHA256 -eq $proof.XmlSHA256)
+                } finally {
+                    foreach ($f in 'Supplemental.xml','Review.json') { [IO.File]::Delete((Join-Path $child $f)) }
+                    [IO.Directory]::Delete($child)
+                }
+                $link.XmlSHA256='0'*64
+                Reject 'Link refuses replacement after export' { Invoke-TestWorker 'Link' $link } 'checksum'
+                Check 'Generated XML imports for supplemental draft' ($tested.Id -eq $proof.PolicyID -and $tested.Audit)
+                [IO.File]::WriteAllText((Join-Path $saved 'Supplemental.xml'),'invalid')
+                Reject 'Ambiguous draft folder' { & $verify $saved } 'Ambiguous'
+                [IO.File]::Delete((Join-Path $saved 'Supplemental.xml'))
+                $json=Join-Path $saved 'Review.json'
+                $text=[IO.File]::ReadAllText($json)
+                [IO.File]::WriteAllText($json,$text.Replace((Get-BaseTemplate $templateKey).SHA256,'0'*64))
+                Reject 'Tampered template fingerprint' { & $verify $saved } 'provenance'
+            } finally {
+                foreach ($f in 'Base.xml','Supplemental.xml','Review.json') { [IO.File]::Delete((Join-Path $saved $f)) }
+                [IO.Directory]::Delete($saved)
+            }
+        }
         $xmlFile=Join-Path $dest 'Supplemental.xml'
         $receiptFile=Join-Path $dest 'Review.json'
+        Check 'Only the unsigned supplemental option remains' ((Read-PolicyXml $xmlFile).SiPolicy.Rules.Rule.Option -ceq 'Enabled:Unsigned System Integrity Policy')
         $record=[IO.File]::ReadAllText($receiptFile) | ConvertFrom-Json
         Check 'Receipt preserves source' ($record.BaseSource.Kind -eq 'XML' -and $record.BaseSource.SHA256 -eq $req.BaseInfo.SHA256)
         Check 'Receipt binds signer root' ($record.Files[0].CertificateRoots[0] -eq ('B'*64))
@@ -293,6 +362,8 @@ Reject 'Alternative identity' { Test-Draft ([xml]$draft.Replace('ID="F" FileName
         $verify=Join-Path $PSScriptRoot 'Test-DraftFolder.ps1'
         $verified=& $verify $dest -ExpectedBaseId $base -ExpectedXmlSHA256 (Get-FileHash -LiteralPath $xmlFile).Hash
         $workerResult=Invoke-TestWorker 'Verify' $dest
+        $link=[pscustomobject]@{Folder=$dest;PolicyId=$base;XmlSHA256=$record.XmlSHA256}
+        Reject 'Cannot start a supplemental from a supplemental' { Invoke-TestWorker 'Link' $link } 'saved base'
         Check 'Background receipt verification' ($workerResult.XmlSHA256 -eq $record.XmlSHA256)
         Check 'Verify exported draft' ($verified.FileCount -eq 2 -and $verified.PolicyID -eq $policy)
         Reject 'Independent target mismatch' { & $verify $dest -ExpectedBaseId $policy } 'target'
@@ -309,4 +380,7 @@ Reject 'Alternative identity' { Test-Draft ([xml]$draft.Replace('ID="F" FileName
     }
 }
 
+. (Join-Path $PSScriptRoot 'Tests-Base.ps1')
+
+$script:passed += & (Join-Path $PSScriptRoot 'Tests-Receipt.ps1')
 Write-Host "$script:passed local checks passed. Windows integration still requires a separate test."

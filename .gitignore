@@ -1,6 +1,7 @@
 # Local App Control drafts and validation artifacts
 WDAC-Draft-*/
 .PolicyStudio-*/
+Base.xml
 Supplemental.xml
 Review.json
 *.cip

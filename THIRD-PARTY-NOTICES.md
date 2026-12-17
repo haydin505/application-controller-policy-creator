@@ -4,6 +4,8 @@
 
 [WDAC-Toolkit, revision bccc937](https://github.com/MicrosoftDocs/WDAC-Toolkit/tree/bccc9372e47ec6dc564b13f8a756cebfb301a473/WDAC-Policy-Wizard/app)
 
+The bundled `Templates/DefaultWindows_Audit.xml`, `Templates/AllowMicrosoft.xml` and `Templates/cipolicy.xsd` are unmodified copies from [the Wizard resources](https://github.com/MicrosoftDocs/WDAC-Toolkit/tree/bccc9372e47ec6dc564b13f8a756cebfb301a473/WDAC-Policy-Wizard/app/Resources/policyTemplates). The XML files provide the audit baselines. The portable tests use the schema to check example policies. Microsoft has not endorsed this project.
+
 Policy Studio adapts the ConfigCI rule creation sequence from `Scripts/CreateSignerPolicy.ps1` and supplemental format checks from `src/MainForm.cs`. It retries a missing-key error once on the selected file, keeps the reviewed rule level, and checks the generated XML before compilation.
 
 ```text
@@ -34,7 +36,7 @@ SOFTWARE
 
 [Harden-Windows-Security, revision 0575514](https://github.com/HotCakeX/Harden-Windows-Security/tree/05755148902663f54945c5b1c076f8ace19be57a/AppControl%20Manager)
 
-The separate discovery and inspection passes in `Engine.ps1` adapt the flow of `ViewModels/CreateSupplementalPolicyVM.cs`. The FilePublisher checks draw on `XMLOps/NewFilePublisherLevelRules.cs`. Policy Studio limits its FilePublisher identity to original filename and minimum version.
+The separate discovery and inspection passes in `Engine.ps1` adapt the flow of `ViewModels/CreateSupplementalPolicyVM.cs`. The FilePublisher checks draw on `XMLOps/NewFilePublisherLevelRules.cs`. Policy Studio limits its FilePublisher identity to original filename and minimum version. Its supplemental rule options follow the unsigned default from `Main/SetCiRuleOptions.cs`.
 
 ```text
 MIT License

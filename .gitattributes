@@ -2,3 +2,6 @@
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
 *.xaml text eol=crlf
+# Keep the vendor files byte-identical to Microsoft's pinned revision.
+Templates/*.xml -text -whitespace
+Templates/*.xsd -text -whitespace

@@ -1,6 +1,7 @@
 ﻿# Vahdet Policy Studio | Windows PowerShell 5.1
 # Local review and policy construction only. This file contains no deployment operations.
 Set-StrictMode -Version 2.0
+. (Join-Path $PSScriptRoot 'BasePolicy.ps1')
 
 function Get-CanonicalLocalPath([string]$Path) {
     if ($Path -notmatch '^[A-Za-z]:\\' -or $Path.Substring(2).Contains(':') -or
@@ -192,6 +193,24 @@ function Read-PolicyInputs([string[]]$Paths, $ProgressState) {
     [pscustomobject]@{ Rows=$scan.Rows; Problems=$scan.Problems; BaseInfo=$info; HasApplications=($applications.Count -gt 0) }
 }
 
+# Refresh only the original files. Do not expand a directory that replaced a file.
+function Update-ReviewFiles([string[]]$Paths,$ProgressState) {
+    $rows=[Collections.Generic.List[object]]::new()
+    $problems=[Collections.Generic.List[string]]::new()
+    for ($i=0; $i -lt $Paths.Count; $i++) {
+        if ($ProgressState.Cancel) { throw 'Rescan canceled. No changes applied.' }
+        $path=$Paths[$i]
+        $ProgressState.Message="Rechecking $($i+1) of $($Paths.Count)"
+        try {
+            $full=Get-CanonicalLocalPath $path
+            if (-not [IO.File]::Exists($full)) { throw 'Expected an existing file.' }
+            $rows.Add((Get-ReviewItem $full))
+        } catch { $problems.Add("$path  -  $($_.Exception.Message)") }
+    }
+    if ($ProgressState.Cancel) { throw 'Rescan canceled. No changes applied.' }
+    [pscustomobject]@{Rows=$rows.ToArray(); Problems=$problems.ToArray(); BaseInfo=$null; HasApplications=$true}
+}
+
 function Read-Applications([string[]]$Paths, $ProgressState) {
     # AppControl Manager's two-phase scan (see THIRD-PARTY-NOTICES.md).
     # Count unique candidates before checking signatures. Revalidate each path at use.
@@ -254,6 +273,19 @@ function Test-Draft([xml]$Doc,[guid]$BaseId,[object[]]$Items) {
     if ($r.SelectSingleNode("c:PolicyTypeID | c:Rules/c:Rule/c:Option[normalize-space(.)='Enabled:Allow Supplemental Policies']",$ns)) {
         throw 'Unexpected legacy ID or base-only option in a supplemental policy.'
     }
+    $options=$r.SelectNodes('c:Rules/c:Rule/c:Option',$ns)
+    if ($r.SelectNodes('c:Rules',$ns).Count -ne 1 -or $r.SelectNodes('c:Rules/*',$ns).Count -ne 1 -or
+        $r.SelectNodes('c:Rules/c:Rule/*',$ns).Count -ne 1 -or $options.Count -ne 1 -or
+        $options[0].SelectSingleNode('*') -or $options[0].InnerText -cne 'Enabled:Unsigned System Integrity Policy') {
+        throw 'Unexpected supplemental policy options. Only the unsigned draft option is permitted.'
+    }
+    Assert-RuleCoverage $Doc $Items
+    return $ids.PolicyID
+}
+
+function Assert-RuleCoverage([xml]$Doc,[object[]]$Items) {
+    $ns=Get-PolicyNamespace $Doc
+    $r=$Doc.DocumentElement
     if (-not $Items.Count) { throw 'The draft has no selected files.' }
     if ($r.SelectSingleNode('.//c:Deny | .//*[@FilePath] | .//c:DeniedSigner | .//c:FileRule | .//c:FileRuleReference | .//*[@PackageFamilyName]',$ns)) {
         throw 'Unexpected deny, generic, package or path rule. Review the source files.'
@@ -370,7 +402,6 @@ function Test-Draft([xml]$Doc,[guid]$BaseId,[object[]]$Items) {
         $appliedHashes.Count -ne $expectedHashes.Count -or $applied.Count -ne $approvedSigners.Count) {
         throw 'Draft coverage validation failed. Check for missing files, versions or rules.'
     }
-    return $ids.PolicyID
 }
 
 function Get-BaseSource($Request,[guid]$BaseId) {
@@ -393,7 +424,7 @@ function Assert-ReviewUnchanged($Entry,$Current) {
     }
     foreach ($field in 'Path','Fingerprint','Thumbprint','Signer','Status','OriginalName','Version') {
         if ($Current.$field -cne $Entry.$field) {
-            throw "File or trust changed since review. Remove and rescan $($Entry.Path)"
+            throw "File or trust changed since review. Use Rescan all and review $($Entry.Path)"
         }
     }
 }
@@ -438,6 +469,23 @@ function Set-DraftIdentity([string]$Xml,[guid]$BaseId,[string]$Name) {
     $null=ConfigCI\Set-CIPolicyIdInfo -FilePath $Xml -SupplementsBasePolicyID $BaseId -PolicyName $Name -ErrorAction Stop
 }
 
+# Like AppControl Manager's supplemental template, explicitly limit the rule
+# options on the newly generated XML. Do not carry over ConfigCI base defaults.
+function Set-SupplementalOptions([string]$Xml) {
+    $doc=Read-PolicyXml $Xml
+    $root=$doc.DocumentElement
+    $ns=Get-PolicyNamespace $doc
+    $sections=$root.SelectNodes('c:Rules',$ns)
+    if ($root.GetAttribute('PolicyType') -cne 'Supplemental Policy' -or $sections.Count -ne 1) {
+        throw 'Expected a new supplemental draft with one Rules section.'
+    }
+    $sections[0].RemoveAll()
+    $rule=$sections[0].AppendChild($doc.CreateElement('Rule',$root.NamespaceURI))
+    $option=$rule.AppendChild($doc.CreateElement('Option',$root.NamespaceURI))
+    $option.InnerText='Enabled:Unsigned System Integrity Policy'
+    $doc.Save($Xml)
+}
+
 function Invoke-DraftCompilation([string]$Xml,[string]$Binary) {
     $null=ConfigCI\ConvertFrom-CIPolicy -XmlFilePath $Xml -BinaryFilePath $Binary -ErrorAction Stop
 }
@@ -465,12 +513,23 @@ function Get-RuleEvidence([object[]]$Rules,[string]$Choice,[string]$Probe) {
 function Export-PolicyDraft($Request,$ProgressState) {
     $ErrorActionPreference='Stop'
     if ($ProgressState.Cancel) { throw 'Export canceled.' }
-    $baseId=Get-PolicyGuid $Request.BaseId
+    $policyMode=if ($Request.PSObject.Properties['Mode']) { $Request.Mode } else { 'Supplemental' }
+    if ($policyMode -cnotin @('Base','Supplemental')) { throw 'Unknown policy type.' }
+    $newBase=($policyMode -ceq 'Base')
     $name=Get-PolicyName $Request.Name
     $parent=Get-CanonicalLocalPath $Request.Folder
     if (-not [IO.Directory]::Exists($parent)) { throw 'Choose an existing output folder.' }
-    if ($Request.Items.Count -lt 1) { throw 'Include at least one file.' }
-    $baseSource=Get-BaseSource $Request $baseId
+    if ($newBase) {
+        if ($Request.BaseInfo -or $Request.BaseId) { throw 'A new base cannot target an existing base policy.' }
+        $template=Get-BaseTemplate $Request.Template
+        $baseId=[guid]::NewGuid()
+        $baseDoc=New-BaseDocument $template.Key $name $baseId
+        $baseSource=[ordered]@{Kind='Template'; Template=$template.Key; SHA256=$template.SHA256; Audit=$true; NeedsSignature=$false}
+    } else {
+        if ($Request.Items.Count -lt 1) { throw 'Include at least one file.' }
+        $baseId=Get-PolicyGuid $Request.BaseId
+        $baseSource=Get-BaseSource $Request $baseId
+    }
     Initialize-ConfigCI
 
     $token=[guid]::NewGuid().ToString('N')
@@ -478,7 +537,8 @@ function Export-PolicyDraft($Request,$ProgressState) {
     $stage=Join-Path $temp "PolicyStudio-$token"
     $dest=Join-Path $parent ('WDAC-Draft-'+(Get-Date -Format 'yyyyMMdd-HHmmss')+'-'+$token.Substring(0,8))
     $pending=Join-Path $parent ".PolicyStudio-$token"
-    $xml=Join-Path $stage 'Supplemental.xml'
+    $xmlName=$policyMode+'.xml'
+    $xml=Join-Path $stage $xmlName
     $binary=Join-Path $stage 'CompileCheck.cip'
     $probe=Join-Path $stage 'FileRules.xml'
     $all=[Collections.Generic.List[object]]::new()
@@ -509,25 +569,42 @@ function Export-PolicyDraft($Request,$ProgressState) {
             } finally { $handle.Dispose() }
         }
         if ($ProgressState.Cancel) { throw 'Export canceled.' }
-        $ProgressState.Message='Building supplemental XML with Microsoft ConfigCI'
-        Write-RulePolicy $xml ($all.ToArray())
-        Set-DraftIdentity $xml $baseId $name
+        $ProgressState.Message="Building $policyMode XML with Microsoft ConfigCI"
+        if ($newBase) {
+            if ($all.Count) {
+                Write-RulePolicy $probe ($all.ToArray())
+                Add-ReviewedRules $baseDoc (Read-PolicyXml $probe) ($report.ToArray())
+            }
+            $baseDoc.Save($xml)
+        } else {
+            Write-RulePolicy $xml ($all.ToArray())
+            Set-DraftIdentity $xml $baseId $name
+            Set-SupplementalOptions $xml
+        }
         if ($ProgressState.Cancel) { throw 'Export canceled.' }
 
         # Keep the exact validated XML locked against writes through compilation and copy.
         $lock=[IO.File]::OpenRead($xml)
         try {
             $doc=Read-PolicyXml $xml
-            $id=Test-Draft $doc $baseId ($report.ToArray())
+            if ($newBase) {
+                $id=Test-BaseDraft $doc $template.Key $name ($report.ToArray())
+                if ($id -ne $baseId) { throw 'Unexpected base policy identity.' }
+            } else { $id=Test-Draft $doc $baseId ($report.ToArray()) }
             $ProgressState.Message='Checking policy structure and compilation'
             Invoke-DraftCompilation $xml $binary
             if (-not [IO.File]::Exists($binary) -or ([IO.FileInfo]$binary).Length -lt 1) { throw 'Windows returned no compiled policy.' }
             if ($ProgressState.Cancel) { throw 'Export canceled.' }
-            $null=Get-BaseSource $Request $baseId
+            if (-not $newBase) { $null=Get-BaseSource $Request $baseId }
             $digest=Get-StreamFingerprint $lock
             $summary=[ordered]@{FormatVersion=1; Name=$name; Scope='Unsigned user-mode draft. Review before use.'
                 BasePolicyID=$baseId.ToString(); BaseSource=$baseSource; PolicyID=$id.ToString()
                 CreatedUTC=[datetime]::UtcNow.ToString('o'); XmlSHA256=$digest; Files=$report.ToArray()}
+
+            if ($newBase) {
+                $summary['PolicyType']='Base Policy'
+                $summary['Scope']='Unsigned base draft in audit mode. Includes Microsoft template rules and reviewed additions.'
+            }
 
             # Only the two final files enter the destination. Publish them with a
             # single same-directory rename after both writes have succeeded.
@@ -535,17 +612,23 @@ function Export-PolicyDraft($Request,$ProgressState) {
             $null=New-Item -ItemType Directory -Path $pending
             $createdPending=$true
             $summary | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $pending 'Review.json') -Encoding UTF8
-            [IO.File]::Copy($xml,(Join-Path $pending 'Supplemental.xml'),$false)
+            [IO.File]::Copy($xml,(Join-Path $pending $xmlName),$false)
+            $ProgressState.Message='Verifying the saved XML and review receipt'
+            $null=& (Join-Path $PSScriptRoot 'Test-DraftFolder.ps1') -Folder $pending `
+                -ExpectedBaseId $baseId -ExpectedXmlSHA256 $digest
             if ($ProgressState.Cancel) { throw 'Export canceled.' }
             [IO.Directory]::Move($pending,$dest)
             $createdPending=$false
+            # Keep independent values in the UI while offering to link this exact base.
+            $ProgressState.SavedId=$id
+            $ProgressState.SavedHash=$digest
             return $dest
         } finally { $lock.Dispose() }
     } finally {
         foreach ($file in $binary,$xml,$probe) { [IO.File]::Delete($file) }
         [IO.Directory]::Delete($stage)
         if ($createdPending) {
-            foreach ($file in 'Review.json','Supplemental.xml') { [IO.File]::Delete((Join-Path $pending $file)) }
+            foreach ($file in 'Review.json',$xmlName) { [IO.File]::Delete((Join-Path $pending $file)) }
             [IO.Directory]::Delete($pending)
         }
     }

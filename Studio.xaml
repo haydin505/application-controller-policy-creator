@@ -89,14 +89,14 @@
   </Style>
  </Window.Resources>
  <ScrollViewer x:Name="Viewport" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
- <Grid MinHeight="570" MinWidth="820" Width="{Binding ViewportWidth,ElementName=Viewport}" Height="{Binding ViewportHeight,ElementName=Viewport}">
+ <Grid MinHeight="615" MinWidth="820" Width="{Binding ViewportWidth,ElementName=Viewport}" Height="{Binding ViewportHeight,ElementName=Viewport}">
   <Grid.RowDefinitions><RowDefinition Height="58"/><RowDefinition/><RowDefinition Height="38"/></Grid.RowDefinitions>
   <Border Background="White" BorderBrush="#DEE6EB" BorderThickness="0,0,0,1" Padding="26,0">
    <DockPanel>
     <Border DockPanel.Dock="Right" VerticalAlignment="Center" Background="#E3F5EE" CornerRadius="14" Padding="12,5">
      <TextBlock Text="Draft only" FontWeight="SemiBold" Foreground="#006758" FontSize="12"/>
     </Border>
-    <Button x:Name="Verify" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,12,0" Content="Check saved draft…" ToolTip="Compare Supplemental.xml with its review receipt."/>
+    <Button x:Name="Verify" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,12,0" Content="Check saved draft…" ToolTip="Compare Base.xml or Supplemental.xml with its review receipt."/>
     <StackPanel Orientation="Horizontal">
      <Border Background="{StaticResource Accent}" Width="34" Height="34" CornerRadius="9">
       <Path Stroke="White" StrokeThickness="1.6" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -112,13 +112,19 @@
    <Grid x:Name="Editor">
     <Grid.RowDefinitions>
      <RowDefinition Height="28"/><RowDefinition Height="79"/><RowDefinition Height="43"/>
-     <RowDefinition Height="40"/><RowDefinition Height="*"/><RowDefinition Height="40"/>
+     <RowDefinition Height="80"/><RowDefinition Height="*"/><RowDefinition Height="40"/>
      <RowDefinition Height="33"/><RowDefinition Height="59"/>
     </Grid.RowDefinitions>
-    <StackPanel Orientation="Horizontal">
-     <Border Style="{StaticResource Number}"><TextBlock Text="1" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-     <TextBlock Style="{StaticResource Section}" Text="Add applications"/>
-    </StackPanel>
+    <DockPanel>
+     <Button x:Name="Reset" DockPanel.Dock="Right" Content="Reset draft" Padding="9,3" ToolTip="Clear the file list, scan notes and target base policy."/>
+     <Border DockPanel.Dock="Left" Style="{StaticResource Number}"><TextBlock Text="1" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+     <TextBlock DockPanel.Dock="Left" Style="{StaticResource Section}" Text="Create a policy" Margin="0,0,24,0"/>
+     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+      <RadioButton x:Name="Supplemental" Content="Supplemental" IsChecked="True" GroupName="PolicyMode" Margin="0,0,18,0"
+        ToolTip="Add selected applications to an existing base policy."/>
+      <RadioButton x:Name="NewBase" Content="New base · Audit" GroupName="PolicyMode" ToolTip="Create an independent audit policy from a Microsoft template."/>
+     </StackPanel>
+    </DockPanel>
     <Grid Grid.Row="1" Margin="0,9,0,1">
      <Rectangle x:Name="DropBox" Stroke="#62AE9E" StrokeThickness="1.4" StrokeDashArray="4,3" Fill="#F1FBF8" RadiusX="8" RadiusY="8"/>
      <DockPanel Margin="16,5">
@@ -129,30 +135,47 @@
       <Path DockPanel.Dock="Left" Margin="2,0,17,0" Stroke="#007766" StrokeLineJoin="Round" StrokeThickness="2"
         VerticalAlignment="Center" Data="M1 6 L12 6 L16 10 L35 10 L35 30 L1 30 Z M10 20 L16 20 M16 20 L16 14 M16 20 L22 20 M16 20 L16 26"/>
       <StackPanel VerticalAlignment="Center">
-       <TextBlock Text="Drop apps, folders and one base policy XML" FontWeight="SemiBold" FontSize="15"/>
-       <TextBlock Text="EXE, DLL, MSI, PS1, VBS or JS  •  Add the base now or later" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,5,0,0"/>
+       <TextBlock x:Name="DropTitle" Text="Drop apps, folders and one base policy XML" FontWeight="SemiBold" FontSize="15"/>
+       <TextBlock x:Name="DropHint" Text="EXE, DLL, MSI, PS1, VBS or JS  •  Add the base now or later" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,5,0,0"/>
       </StackPanel>
      </DockPanel>
     </Grid>
     <DockPanel Grid.Row="2">
+     <Button DockPanel.Dock="Right" x:Name="Rescan" Content="Rescan all" Margin="6,0,0,0" Padding="10,4" VerticalAlignment="Center"
+       ToolTip="Recheck every listed path, including hidden rows. Changed files require fresh review."/>
      <Button DockPanel.Dock="Right" x:Name="Details" Content="File details" Margin="12,0,0,0" Padding="10,4" VerticalAlignment="Center" ToolTip="View the full identity of the highlighted file."/>
-     <TextBlock DockPanel.Dock="Right" x:Name="Stats" VerticalAlignment="Center" Foreground="#007766" FontWeight="SemiBold"/>
+     <TextBlock DockPanel.Dock="Right" x:Name="Stats" FontSize="13" VerticalAlignment="Center" Foreground="#007766" FontWeight="SemiBold"/>
      <Border DockPanel.Dock="Left" Style="{StaticResource Number}"><TextBlock Text="2" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
      <TextBlock Style="{StaticResource Section}" Text="Review rules"/>
     </DockPanel>
-    <DockPanel Grid.Row="3" Margin="0,0,0,7">
-     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-      <Button x:Name="SelectSigned" Content="Select visible signed" ToolTip="Select visible FilePublisher-eligible applications." Margin="7,0,0,0"/>
-      <Button x:Name="Unselect" Content="Clear selection" Margin="7,0,0,0"/>
-      <Button x:Name="Remove" Content="Remove selected" Margin="7,0,0,0"/>
-      <Button x:Name="Reset" Content="Reset" ToolTip="Clear the file list and target base policy" Margin="7,0,0,0"/>
-     </StackPanel>
-     <Grid>
-      <TextBox x:Name="Search" AutomationProperties.Name="Search files or publishers"/>
-      <TextBlock x:Name="Hint" Text="Search files or publishers" TextTrimming="CharacterEllipsis" IsHitTestVisible="False" Margin="10,0,0,0"
-          VerticalAlignment="Center" Foreground="#617481" FontSize="12"/>
-     </Grid>
-    </DockPanel>
+    <Grid Grid.Row="3">
+     <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+     <DockPanel Margin="0,0,0,7">
+      <ComboBox x:Name="Filter" DockPanel.Dock="Left" Width="155" Padding="8,5" Margin="0,0,7,0" SelectedIndex="0"
+        FontSize="13" AutomationProperties.Name="Filter application files" VerticalContentAlignment="Center">
+       <ComboBoxItem Content="All files" Tag="All"/>
+       <ComboBoxItem Content="Selected" Tag="Selected"/>
+       <ComboBoxItem Content="Unsigned" Tag="Unsigned"/>
+       <ComboBoxItem Content="Blocked" Tag="Blocked"/>
+       <ComboBoxItem Content="Signed • eligible" Tag="Signed" ToolTip="Files eligible for FilePublisher."/>
+      </ComboBox>
+      <Button DockPanel.Dock="Right" x:Name="SelectSigned" Content="Select visible signed" ToolTip="Select visible FilePublisher-eligible applications." Margin="7,0,0,0"/>
+      <Button DockPanel.Dock="Right" x:Name="ShowAll" Content="Clear filters" Margin="7,0,0,0" ToolTip="Show all files and clear the search."/>
+      <Grid>
+       <TextBox x:Name="Search" AutomationProperties.Name="Search paths or publishers" AutomationProperties.AcceleratorKey="Ctrl+F"/>
+       <TextBlock x:Name="Hint" Text="Search paths or publishers (Ctrl+F)" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"
+          Margin="10,0" VerticalAlignment="Center" Foreground="#617481" FontSize="12"/>
+      </Grid>
+     </DockPanel>
+     <DockPanel Grid.Row="1" Margin="0,0,0,7">
+      <TextBlock DockPanel.Dock="Left" Text="Visible selection" Margin="0,0,9,0" FontSize="13" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+      <Button DockPanel.Dock="Left" x:Name="UseHash" Content="Hash only" ToolTip="Pin the visible checked files to the reviewed builds."/>
+      <Button DockPanel.Dock="Left" x:Name="Suggest" Content="Restore suggested" Margin="7,0,0,0"
+         ToolTip="Restore recommended rules for the visible checked files. FilePublisher may allow future updates."/>
+      <Button DockPanel.Dock="Right" x:Name="Remove" Content="Remove selected" Margin="7,0,0,0" ToolTip="Remove all checked rows from this list, including hidden rows."/>
+      <Button DockPanel.Dock="Right" x:Name="Unselect" Content="Clear selection" HorizontalAlignment="Right" ToolTip="Uncheck all files, including hidden rows."/>
+     </DockPanel>
+    </Grid>
     <Grid Grid.Row="4">
      <DataGrid x:Name="Table" RowHeight="49" AutomationProperties.Name="Application files and proposed rules">
       <DataGrid.Columns>
@@ -213,9 +236,16 @@
       <Label Target="{Binding ElementName=PolicyName}" FontSize="12" Padding="0,0,0,4" Content="Policy name"/>
       <TextBox x:Name="PolicyName" Height="34" Text="Vahdet-Design-Apps" MaxLength="80"/>
      </StackPanel>
-     <StackPanel Grid.Column="1">
+     <StackPanel Grid.Column="1" x:Name="BaseTarget">
       <Label Target="{Binding ElementName=BaseId}" FontSize="12" Padding="0,0,0,4" Content="Base policy ID (GUID)"/>
       <TextBox x:Name="BaseId" Height="34" FontSize="12" ToolTip="Use the WDAC PolicyID from your base XML. The Intune profile ID is different."/>
+     </StackPanel>
+     <StackPanel Grid.Column="1" Grid.ColumnSpan="2" x:Name="TemplatePanel" Visibility="Collapsed" Margin="0,0,10,0">
+      <Label Target="{Binding ElementName=TemplateChoice}" FontSize="12" Padding="0,0,0,4" Content="Microsoft template · Audit mode"/>
+      <ComboBox x:Name="TemplateChoice" SelectedIndex="0" Height="34" VerticalContentAlignment="Center" Padding="8,4">
+       <ComboBoxItem Tag="DefaultWindows" Content="Default Windows"/>
+       <ComboBoxItem Tag="AllowMicrosoft" Content="Allow Microsoft · broader trust"/>
+      </ComboBox>
      </StackPanel>
      <Button Grid.Column="2" x:Name="ImportXml" Content="Read base XML" Height="34" Margin="8,19,10,6" VerticalAlignment="Top"/>
      <Button Grid.Column="3" x:Name="Export" Content="Review draft" Style="{StaticResource Primary}" Height="34" Margin="0,19,0,6" VerticalAlignment="Top"/>
@@ -242,9 +272,11 @@
       <DataGridTextColumn Header="Publisher" Binding="{Binding Signer}" Width="1.5*" ElementStyle="{StaticResource ReviewCell}"/>
       <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="1.2*" ElementStyle="{StaticResource ReviewCell}"/>
       <DataGridTextColumn Header="Rule" Binding="{Binding Choice}" Width="117" ElementStyle="{StaticResource ReviewCell}"/>
-      <DataGridTextColumn Header="In search" Binding="{Binding VisibilityNote}" Width="96" ElementStyle="{StaticResource ReviewCell}"/>
+      <DataGridTextColumn Header="In view" Binding="{Binding VisibilityNote}" Width="96" ElementStyle="{StaticResource ReviewCell}"/>
      </DataGrid.Columns>
     </DataGrid>
+    <TextBlock x:Name="NoAdditions" Visibility="Collapsed" Grid.Row="3" VerticalAlignment="Center" TextAlignment="Center"
+       Foreground="{StaticResource Muted}" Text="Only the Microsoft template rules will be included. No application files are selected."/>
     <TextBox x:Name="Identity" Grid.Row="4" Margin="0,6,0,0" Style="{StaticResource ReadOnlyText}" AutomationProperties.Name="Selected file identity and review fingerprint"/>
     <DockPanel Grid.Row="5" Margin="0,12,0,0">
      <Button DockPanel.Dock="Right" x:Name="Save" Style="{StaticResource Primary}" Content="Generate XML draft…" Margin="10,0,0,0"/>
@@ -257,7 +289,11 @@
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <TextBlock x:Name="InfoTitle" Style="{StaticResource Section}"/>
     <TextBox x:Name="InfoText" Grid.Row="1" Style="{StaticResource ReadOnlyText}" Margin="0,12" Padding="14" AutomationProperties.Name="Details"/>
-    <Button Grid.Row="2" x:Name="CloseInfo" Content="Back to rules" HorizontalAlignment="Right" Style="{StaticResource Primary}"/>
+    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+     <Button x:Name="Extend" Content="Start supplemental from this base…" Margin="0,0,10,0" Visibility="Collapsed"/>
+     <Button x:Name="ClearIssues" Content="Clear scan notes" Margin="0,0,10,0" Visibility="Collapsed"/>
+     <Button x:Name="CloseInfo" Content="Back to rules" Style="{StaticResource Primary}"/>
+    </StackPanel>
    </Grid>
    </Grid>
   </Border>

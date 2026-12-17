@@ -242,6 +242,9 @@ h3 { font-size:18px; font-weight:650; letter-spacing:-.35px }
     .rule select { font-size:12px }
     .toolbar button { font-size:11.5px }
 }
+ .drop .actions { display:grid; grid-template-columns:1fr 1fr }
+#sampleDrop { grid-column:1/-1 }
+@media (min-width:621px) and (max-width:900px) { .drop .actions { grid-template-columns:1fr } }
 </style>
 </head>
 <body>
@@ -282,9 +285,14 @@ h3 { font-size:18px; font-weight:650; letter-spacing:-.35px }
 <path d="m6 49 6-21c.6-2 2-3 5-3h45c3 0 5 2 4 5l-6 21c-.5 2-2 3-5 3H11c-4 0-6-2-5-5z" fill="#cef1e7" stroke="#148d7c" stroke-width="1.5"/>
 <circle cx="57" cy="48" r="13" fill="#007766" stroke="#f4fbf9" stroke-width="3"/><path d="M57 43v10m-5-5h10" stroke="white" stroke-width="2" stroke-linecap="round"/>
 </svg>
-<div><b>Try a sample file or folder</b><p>Explore fictional applications. This preview ignores real files you drop here.</p></div>
-<div class="actions flex"><button id="addFiles"><svg class="ico" aria-hidden="true"><use href="#i-file"/></svg>Add files</button><button id="addFolder" class="primary"><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg>Add folder</button></div>
-</div>
+<div><b>Drag an app folder and base XML into the Windows app</b>
+<p id="dropResult" role="status">Try a sample drop with the LayerWorks folder and DesignBase.xml.</p>
+<p>This preview ignores real files. No commands needed.</p></div>
+<div class="actions">
+<button id="sampleDrop" class="primary"><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg>Try sample drop</button>
+<button id="addFiles"><svg class="ico" aria-hidden="true"><use href="#i-file"/></svg>Add files</button>
+<button id="addFolder"><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg>Add folder</button>
+</div></div>
 </section>
 <section id="review">
 <div class="between flex">
@@ -313,10 +321,10 @@ h3 { font-size:18px; font-weight:650; letter-spacing:-.35px }
 </div>
 </section>
 <section id="draft">
-<h2><span class="step">3</span>Export a draft</h2>
+<h2><span class="step">3</span>Review your WDAC draft</h2>
 <div class="fields">
 <label>Policy name<input id="name" type="text" value="Vahdet-Design-Apps" maxlength="80" aria-describedby="nameError" autocomplete="off" spellcheck="false"></label>
-<label>Base policy ID · Sample<input type="text" id="guid" readonly value="11111111-2222-4333-8444-555555555555" aria-label="Sample base policy ID"></label>
+<label><span id="baseLabel">Base policy ID · Sample</span><input type="text" id="guid" readonly value="11111111-2222-4333-8444-555555555555" aria-label="Sample base policy ID"></label>
 <button class="primary" id="export"><svg class="ico" aria-hidden="true"><use href="#i-out"/></svg>Review draft</button>
 </div>
 <p role="alert" class="danger" id="nameError" hidden></p>
@@ -326,7 +334,7 @@ h3 { font-size:18px; font-weight:650; letter-spacing:-.35px }
 <dialog id="modal" aria-labelledby="dialogTitle">
 <div class="dhead"><h3 id="dialogTitle"></h3><button id="close" class="plain" aria-label="Close dialog"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button></div>
 <div id="dbody"></div>
-<div class="dactions"><button id="cancel">Cancel</button><button id="confirm" class="primary">Add</button></div>
+<div class="dactions"><button id="cancel">Cancel</button><button id="confirm" class="primary">Add</button><button id="generate" class="primary" hidden>Generate XML draft</button></div>
 </dialog>
 <noscript>This interactive preview requires JavaScript. Use the Windows app to review actual files.</noscript>
 <script>
@@ -358,7 +366,9 @@ const library = [
     return {name,folder,publisher,state,version,fingerprint,id,verified,blocked,ext,path:'C:\\Program Files\\'+folder+'\\',defaultRule:blocked?'Excluded':verified?'FilePublisher':'Hash'};
 });
 const initialized = row=>({...row,chosen:false,rule:row.defaultRule});
-let files=[], visible=[], popupAction=null;
+const sampleFolder=library.filter(f=>f.folder==='LayerWorks');
+const initialHint=$('dropResult').textContent;
+let files=[], visible=[], popupAction=null, sampleBase=false;
 function selected() { return files.filter(f=>f.chosen&&!f.blocked) }
 function selectionInfo(){
     const chosen=selected();
@@ -372,6 +382,7 @@ function validName() {
     return /^[\p{L}\p{Nd}][\p{L}\p{Nd} ._()-]{0,79}$/u.test($('name').value.trim());
 }
 function sync() {
+    $('sampleDrop').disabled=sampleBase && sampleFolder.every(s=>files.some(f=>s.id===f.id));
     const {chosen,unsigned,hidden,counts}=selectionInfo();
     const filtered=Boolean($('search').value.trim());
     $('showAll').hidden=!filtered;
@@ -380,8 +391,8 @@ function sync() {
         (hidden?' · <b class="caution">'+hidden+' hidden '+(hidden===1?'selection':'selections')+'</b>':'');
     $('notice').classList.toggle('caution',unsigned>0);
     $('notice').textContent=unsigned ? unsigned+' unsigned · Check the source before approval.' :
-        chosen.length ? 'Review all selected files before export.' :
-        files.length ? 'Select a file name to inspect its rule.' : 'Add sample files to begin.';
+        chosen.length ? 'Next, check the base ID and review your draft.' :
+        files.length ? 'Inspect file names and check the files to include.' : 'Add sample files to begin.';
     const valid=validName();
     $('nameError').hidden=valid;
     const error=valid?'':'Start with a letter or number. You can also use spaces, periods, underscores, parentheses and hyphens.';
@@ -445,11 +456,16 @@ function render() {
     sync();
 }
 function reset(){
+    sampleBase=false;
+    $('baseLabel').textContent='Base policy ID · Sample';
+    $('dropResult').textContent=initialHint;
     files=library.slice(0,4).map(initialized);
     $('name').value='Vahdet-Design-Apps';$('search').value='';
     $('guide').hidden=true;$('guideButton').setAttribute('aria-expanded','false');render();
 }
 function popup(title,content,action,fn,only=false) {
+    $('generate').hidden=true;
+    $('confirm').classList.add('primary');
     $('dialogTitle').textContent=title; $('dbody').innerHTML=content;
     $('cancel').hidden=only; $('confirm').textContent=action; $('confirm').disabled=false; popupAction=fn;
     if(!$('modal').open) $('modal').showModal();
@@ -473,6 +489,16 @@ function picker(folder,fromDrop=false){
     $('confirm').disabled=true;
     for(const el of $('dbody').querySelectorAll('input'))el.onchange=()=>{$('confirm').disabled=!$('dbody').querySelector('input:checked')};
 }
+$('sampleDrop').onclick=()=>{
+    const added=sampleFolder.filter(s=>!files.some(f=>s.id===f.id)).map(initialized);
+    files.push(...added);
+    sampleBase=true;
+    $('baseLabel').textContent='Base policy ID · DesignBase.xml';
+    $('dropResult').textContent='Sample base loaded from DesignBase.xml. Added '+added.length+' new '+(added.length===1?'file':'files')+'. Check the LayerWorks files below.';
+    $('search').value='LayerWorks';
+    render();
+    $('inspect'+sampleFolder[0].id).focus();
+};
 $('addFiles').onclick=()=>picker(false);
 $('addFolder').onclick=()=>picker(true);
 $('guideButton').onclick=()=>{$('guide').hidden=!$('guide').hidden;$('guideButton').setAttribute('aria-expanded',String(!$('guide').hidden))};
@@ -507,14 +533,27 @@ $('export').onclick=()=>{
     }).join('');
     popup('Review your sample draft',
         '<p>Check the base policy ID and the trust granted to each file.</p>'+
-        '<div class="summary"><strong id="draftName"></strong><div>Sample base ID · '+$('guid').value+'</div></div>'+
+        '<div class="summary"><strong id="draftName"></strong><div>'+(sampleBase?'DesignBase.xml':'Sample base ID')+' · '+$('guid').value+'</div></div>'+
         '<div class="reviewCounts">'+chosen.length+' selected · '+counts+'</div>'+
         (hidden?'<div class="callout warning">Your search hid '+hidden+' selected '+(hidden===1?'file':'files')+'. This review includes every selection.</div>':'')+
         (unsigned?'<div class="callout warning"><strong>'+unsigned+' unsigned '+(unsigned===1?'file':'files')+'</strong>Verify the origin and contents of each unsigned file before approving its exact build.</div>':'')+
         '<ul class="modalList">'+rules+'</ul>'+
-        '<p class="disclaimer">Preview only. No policy file was created and no Windows settings changed.</p>','Done',null,true);
+        '<p class="disclaimer">Preview only. No policy file was created and no Windows settings changed.</p>','Back',null,true);
+    $('generate').hidden=false;
+    $('confirm').classList.remove('primary');
     // Always keep editable input out of the HTML template.
     $('draftName').textContent=$('name').value.trim();
+};
+$('generate').onclick=()=>{
+    const {chosen,counts}=selectionInfo();
+    popup('Sample draft preview',
+        '<div class="callout"><strong>Simulation complete</strong>'+chosen.length+' selected · '+counts+'</div>'+
+        '<p style="margin-top:14px">After validation, the Windows app saves two files in a new folder.</p>'+
+        '<ul class="modalList"><li class="reviewItem"><b>Supplemental.xml</b><small>Unsigned WDAC rules linked to the chosen base policy.</small></li>'+
+        '<li class="reviewItem"><b>Review.json</b><small>File identities, fingerprints, rule choices and the XML checksum.</small></li></ul>'+
+        '<p class="disclaimer">Review both files independently. This demo created no files and made no policy changes.</p>',
+        'Done',null,true);
+    $('confirm').focus();
 };
 $('confirm').onclick=()=>{const fn=popupAction;$('modal').close();if(fn)fn()};
 $('cancel').onclick=$('close').onclick=()=>$('modal').close();

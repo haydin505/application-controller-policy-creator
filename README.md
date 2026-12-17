@@ -2,18 +2,21 @@
 
 Build an **unsigned supplemental XML draft** for Microsoft App Control for Business (WDAC). Review application files, decide which builds or publishers to trust, and save a draft with a separate review receipt. Policy Studio never runs the files you add. It has no signing, installation, deployment, tenant connection or background service.
 
+## Quick workflow
+Open **Start.cmd** on a validated Windows 11 test PC. Drop the application folder and its base policy XML together. Check the files you trust, choose **Review draft**, then **Generate XML draft…** and select a destination. The app runs the Microsoft WDAC commands in the background.
+
 ## Validation status
 The portable checks use synthetic data. The WPF desktop interface, Authenticode results, ConfigCI rules and compilation still require validation on an isolated Windows 11 machine before operational use.
 
 ## Try the demo
 
-Open [Policy-Studio-Preview.html](Policy-Studio-Preview.html) in a browser. Choose **Select visible signed**, change one rule to **Hash**, then look at the sample draft. The demo uses fictional files, ignores real drops and saves nothing. It works offline without a server.
+Open [Policy-Studio-Preview.html](Policy-Studio-Preview.html) in a browser. Choose **Try sample drop** to load a fictional app folder and base XML. Try **Select visible signed** → **Review draft** → **Generate XML draft** to see what the desktop app would produce. The demo uses fictional files, ignores real drops and saves nothing. It works offline without a server.
 
 ## Start on Windows 11
 
 1. Extract the entire ZIP into a trusted local directory. Keep the scripts and XAML together. Use a standard, non-elevated user with 64-bit Windows PowerShell 5.1, WPF and the built-in Microsoft ConfigCI module. No third-party runtime is required.
 2. Review the scripts and follow your organization's normal approval process for unsigned code. If Windows blocks execution, leave the protections in place. Ask the person responsible for application control to review the package.
-3. From the extracted folder on an isolated test PC, run the integration checks below. Then open **Start.cmd**. The PowerShell console stays open while the window runs. Startup errors appear there.
+3. On an isolated test PC, double-click **Check-Windows.cmd** or run the equivalent command below. After the checks pass, open **Start.cmd**. The PowerShell console stays open while the window runs. Startup errors appear there.
 
 ```powershell
 powershell.exe -NoProfile -STA -File .\Test-Windows.ps1
@@ -23,12 +26,12 @@ The Windows runner checks the host and runs the portable suite, a WPF smoke test
 
 ## Draft a policy
 
-1. **Add applications.** Drop trusted files or choose an application folder on a local fixed drive. The scanner supports EXE, DLL, MSI, PS1, VBS and JS. It skips links, reparse points and unsupported extensions during folder traversal. Direct selections of unsupported files produce scan notes. Check the notes for omissions. Split large scans into smaller folders, keeping each below 5,000 files and 50,000 entries.
+1. **Add applications.** Drop trusted files, folders or both from a local fixed drive. Include one base XML in the same drop or add it separately. The app counts unique candidates before checking signatures and shows scan progress. The scanner supports EXE, DLL, MSI, PS1, VBS and JS. It skips links, reparse points and unsupported extensions during folder traversal. Direct selections of unsupported files produce scan notes. Check the notes for omissions. Split large scans into smaller folders, keeping each below 5,000 files and 50,000 entries.
 2. **Review each rule.** Every row starts unchecked. Highlight a row and choose **File details** for its path, signature status, original name, version, certificate thumbprint and review fingerprint. Select only files whose origin you have verified. Signature verification can trigger Windows certificate and revocation checks.
-3. **Filter carefully.** Search matches paths and publishers. **Select visible signed** checks visible FilePublisher-eligible rows. Previously selected files stay checked when hidden. **Clear selection**, **Remove selected** and **Reset** affect the whole list, including hidden rows. They never delete source files. To rescan a changed file, remove its row and add it again.
-4. **Target one base.** Prefer **Read base XML** with an original multiple-policy base. The app checks matching policy IDs, user-mode code integrity and permission to supplement the base. It displays audit and signing information from the file. Editing the ID switches to manual entry. A pasted ID must be the WDAC PolicyID, distinct from the Intune profile ID. Independently confirm the active policy, device, assignment and signing requirements.
+3. **Filter carefully.** Search matches paths and publishers. **Select visible signed** checks visible FilePublisher-eligible rows. Previously selected files stay checked when hidden. **Clear selection**, **Remove selected** and **Reset** affect the whole list, including hidden rows. **Reset** also clears the target base. These actions never delete source files. To rescan a changed file, remove its row and add it again.
+4. **Target one base.** Drop the original multiple-policy base XML directly or use **Read base XML**. XML files found inside scanned folders are ignored. An invalid or ambiguous base selection stops the whole import. If you decline a target change, the previous list and base stay intact. The app checks matching policy IDs, user-mode code integrity and permission to supplement the base. It displays audit and signing information from the file. Editing the ID switches to manual entry. A pasted ID must be the WDAC PolicyID, distinct from the Intune profile ID. Independently confirm the active policy, device, assignment and signing requirements.
 5. **Review draft.** Inspect every selected row, including any hidden by search. Check the rule counts, unsigned files and exact target. Use **Back to rules** or Escape to revise the selection.
-6. **Save draft…** Choose a private local destination. Policy Studio checks files again, asks ConfigCI to generate the rules, validates the merged policy and requests local compilation. It discards the temporary binary. Cancellation takes effect between operations. A successful save creates a new `WDAC-Draft-…` folder with a fresh policy identity.
+6. **Generate XML draft…** Choose a private local destination. Policy Studio checks files again, asks ConfigCI to generate the rules, validates the merged policy and requests local compilation. It discards the temporary binary. Cancellation takes effect between operations. A successful save creates a new `WDAC-Draft-…` folder with a fresh policy identity.
 
 | Rule | Scope | Review decision |
 | --- | --- | --- |
@@ -61,6 +64,10 @@ pwsh -NoProfile -NonInteractive -File ./Tests.ps1
 ```
 
 The suite uses local fixtures and simulates Windows-only rule generation and compilation. It exercises XML parsing, rule coverage, background workers, changed inputs, cancellation, export staging and receipt verification. It also checks that malformed or modified drafts fail validation. Native tests are separate. For just the WPF smoke test, use `powershell.exe -NoProfile -STA -File .\Studio.ps1 -SmokeTest`.
+
+## Implementation references
+
+Policy Studio adapts the [Microsoft WDAC Policy Wizard](https://github.com/MicrosoftDocs/WDAC-Toolkit) approach to creating rules and validating supplemental policies. Its two-stage folder scan and checks for the FilePublisher identity follow [AppControl Manager](https://github.com/HotCakeX/Harden-Windows-Security/wiki/AppControl-Manager). See [source references and licenses](THIRD-PARTY-NOTICES.md). Neither application needs to be installed.
 
 ## Microsoft documentation
 

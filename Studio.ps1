@@ -62,7 +62,7 @@ function Update-Stats {
     $ui.Empty.Visibility=if ($view.IsEmpty) { 'Visible' } else { 'Collapsed' }
     $ui.Empty.Text=if ($data.Count) { 'No matching files' } else { 'Add an application to review its files.' }
     $ui.Remove.IsEnabled=$ui.Unselect.IsEnabled=($amount -gt 0)
-    $ui.Reset.IsEnabled=($data.Count -gt 0 -or $state.Issues.Count -gt 0)
+    $ui.Reset.IsEnabled=($data.Count -gt 0 -or $state.Issues.Count -gt 0 -or $ui.BaseId.Text.Length -gt 0)
     $ui.Issues.Visibility=if ($state.Issues.Count -and $ui.Editor.Visibility -eq 'Visible') { 'Visible' } else { 'Collapsed' }
     $ui.Issues.Content="Scan notes ($($state.Issues.Count))"
     $ui.SelectSigned.IsEnabled=$selectable
@@ -74,11 +74,15 @@ function Update-Stats {
         $null=Get-PolicyName $ui.PolicyName.Text
         if ([string]::IsNullOrWhiteSpace($ui.BaseId.Text)) {
             $ui.BaseHint.Foreground='#526877'
-            $ui.BaseHint.Text='Read a base XML or enter its WDAC PolicyID.'
+            $ui.BaseHint.Text='Drop a base policy XML here or enter its WDAC PolicyID.'
             return
         }
         $null=Get-PolicyGuid $ui.BaseId.Text
         $ui.BaseHint.Text=Get-BaseSummary
+        if (-not $amount) {
+            $next=if ($data.Count) { 'Check the files to include.' } else { 'Add application files.' }
+            $ui.BaseHint.Text="$next  $($ui.BaseHint.Text)"
+        }
         if ($state.BaseInfo -and -not $state.BaseInfo.NeedsSignature) { $ui.BaseHint.Foreground='#006758' }
         $ui.Export.IsEnabled=($amount -gt 0)
     } catch { $ui.BaseHint.Text=$_.Exception.Message }
@@ -202,6 +206,18 @@ function Start-Work([string]$Mode,$Payload) {
 }
 
 function Add-ScanResult($Result) {
+    if ($Result.BaseInfo) {
+        $previous=[guid]::Empty
+        if ([guid]::TryParse($ui.BaseId.Text,[ref]$previous) -and $previous -ne [guid]::Empty -and
+            $previous -ne $Result.BaseInfo.Id) {
+            $question="Change the base for all selected files?`n`nCurrent  $previous`nNew  $($Result.BaseInfo.Id)`n$($Result.BaseInfo.Path)`n`nChoose No to keep the current list and base unchanged."
+            if ($SmokeTest -or [Windows.MessageBox]::Show($window,$question,'Change target policy','YesNo','Question','No') -ne 'Yes') {
+                $ui.Status.Text='Import canceled. Your files and base policy are unchanged.'
+                return
+            }
+        }
+        Set-ImportedBase $Result.BaseInfo
+    }
     $state.Issues+=@($Result.Problems)
     $added=$duplicates=0
     foreach ($row in $Result.Rows) {
@@ -210,8 +226,16 @@ function Add-ScanResult($Result) {
         $data.Add($row)
         $added++
     }
-    $ui.Status.Text="Added $added files. $duplicates already listed. Select a row for file details."
-    if ($duplicates) { $ui.Status.Text+=' Remove existing rows before rescanning.' }
+    $notes=@(
+        if ($Result.BaseInfo) { "Base loaded from $([IO.Path]::GetFileName($Result.BaseInfo.Path))." }
+        if ($added) {
+            $ui.Search.Clear()
+            "Added $added files. Check the files to include."
+        } elseif ($Result.HasApplications -and -not $duplicates) { 'No compatible files found.' }
+        if ($duplicates) { "$duplicates already listed. Remove them before rescanning." }
+        if ($Result.Problems.Count) { "Check scan notes ($($Result.Problems.Count))." }
+    )
+    $ui.Status.Text=$notes -join ' '
 }
 $timer.Add_Tick({
     if (-not $state.Progress.Cancel) { $ui.Status.Text=$state.Progress.Message }
@@ -263,14 +287,17 @@ $window.Add_PreviewKeyDown({
         Show-Editor
     }
 })
+$window.Add_PreviewDragLeave({ $ui.DropBox.Fill='#F1FBF8' })
 $window.Add_PreviewDragOver({
     param($sender,$e)
     $ok=(-not $state.Busy -and $ui.Editor.Visibility -eq 'Visible' -and $e.Data.GetDataPresent([Windows.DataFormats]::FileDrop,$false))
+    if ($ok) { $ui.DropBox.Fill='#CFF2E9' }
     $e.Effects=if ($ok) { [Windows.DragDropEffects]::Copy } else { [Windows.DragDropEffects]::None }
     $e.Handled=$true
 })
 $window.Add_PreviewDrop({
     param($sender,$e)
+    $ui.DropBox.Fill='#F1FBF8'
     $e.Handled=$true
     if (-not $state.Busy -and $ui.Editor.Visibility -eq 'Visible' -and $e.Data.GetDataPresent([Windows.DataFormats]::FileDrop,$false)) {
         $paths=$e.Data.GetData([Windows.DataFormats]::FileDrop,$false)
@@ -283,7 +310,7 @@ $ui.Verify.Add_Click({
 })
 $ui.Files.Add_Click({
     $d=[Microsoft.Win32.OpenFileDialog]::new()
-    $d.Filter='Applications and scripts|*.exe;*.dll;*.msi;*.ps1;*.vbs;*.js'
+    $d.Filter='Application files and base XML|*.exe;*.dll;*.msi;*.ps1;*.vbs;*.js;*.xml'
     $d.Multiselect=$true
     if ($d.ShowDialog($window)) { Start-Work 'Scan' $d.FileNames }
 })
@@ -331,7 +358,8 @@ $ui.Reset.Add_Click({
     $state.Paths.Clear()
     $state.Issues=@()
     $ui.Search.Clear()
-    $ui.Status.Text='Review list cleared. No files were deleted.'
+    $ui.BaseId.Clear()
+    $ui.Status.Text='Review list and base cleared. No files were deleted.'
     Update-Stats
 })
 
@@ -345,12 +373,7 @@ $ui.PolicyName.Add_TextChanged({ Update-Stats })
 $ui.ImportXml.Add_Click({
     $d=[Microsoft.Win32.OpenFileDialog]::new()
     $d.Filter='App Control base policy|*.xml'
-    if ($d.ShowDialog($window)) {
-        try {
-            $ui.BaseId.Clear()
-            Set-ImportedBase (Read-BasePolicy (Get-CanonicalLocalPath $d.FileName))
-        } catch { Show-Notice $_.Exception.Message }
-    }
+    if ($d.ShowDialog($window)) { Start-Work 'Scan' @($d.FileName) }
 })
 $ui.Export.Add_Click({
     try { Show-Review }
@@ -397,7 +420,7 @@ if ($SmokeTest) {
             New-TestRow 'Old.exe' 'HashMismatch' 'Blocked'
             New-TestRow 'Viewer.dll' 'Valid' 'FilePublisher'
         )
-        Add-ScanResult ([pscustomobject]@{Rows=$samples; Problems=@('Sample scan note')})
+        Add-ScanResult ([pscustomobject]@{Rows=$samples; Problems=@('Sample scan note'); BaseInfo=$null; HasApplications=$true})
         $ui.Search.Text='Design'
         $window.Content.Measure([Windows.Size]::new(950,680))
         $window.Content.Arrange([Windows.Rect]::new(0,0,950,680))
@@ -409,9 +432,13 @@ if ($SmokeTest) {
         $data[1].Included=$true
         $ui.Search.Text='Viewer'
         if ($ui.Export.IsEnabled) { throw 'Review enabled before a base ID was provided.' }
-        Set-ImportedBase ([pscustomobject]@{
+        $import=[pscustomobject]@{
             Id=[guid]::NewGuid(); Path='C:\Example\Base.xml'; SHA256=('B'*64); Audit=$true; NeedsSignature=$true
-        })
+        }
+        Add-ScanResult ([pscustomobject]@{Rows=@(); Problems=@(); BaseInfo=$import; HasApplications=$false})
+        $different=[pscustomobject]@{Id=[guid]::NewGuid(); Path='C:\Example\Other.xml'}
+        Add-ScanResult ([pscustomobject]@{Rows=@(New-TestRow 'Other.exe' 'Valid' 'Hash'); Problems=@(); BaseInfo=$different; HasApplications=$true})
+        if ($state.BaseInfo.Id -ne $import.Id -or $data.Count -ne 4) { throw 'Declining a base change must reject the whole import.' }
         Invoke-TestClick $ui.Export
         if ($ui.ReviewTable.Items.Count -ne 3 -or $ui.Risks.Text -notmatch '2 selected files hidden' -or
             $ui.Target.Text -notmatch 'Separate signing required' -or -not $state.Request.BaseInfo) {
@@ -424,7 +451,7 @@ if ($SmokeTest) {
         if ($ui.InfoText.Text -ne 'Sample scan note') { throw 'Scan notes unavailable.' }
         Invoke-TestClick $ui.CloseInfo
         Invoke-TestClick $ui.Reset
-        if ($data.Count -or $ui.Export.IsEnabled -or $state.Issues.Count) { throw 'Reset failed.' }
+        if ($data.Count -or $ui.Export.IsEnabled -or $state.Issues.Count -or $ui.BaseId.Text -or $state.BaseInfo) { throw 'Reset failed.' }
         'WPF smoke check passed.'
     } finally { $window.Close() }
     return

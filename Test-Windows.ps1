@@ -133,7 +133,10 @@ try {
 </SiPolicy>
 "@
     [IO.File]::WriteAllText($basePath, $fixture)
-    $info = Read-BasePolicy $basePath
+    $drop = & (Join-Path $PSScriptRoot 'Worker.ps1') -Mode Scan -Payload @($sample,$basePath) -Tracker $tracker
+    Assert-Integration ($drop.Rows.Count -eq 1 -and $drop.Rows[0].Path -eq $sample -and
+        -not $drop.Rows[0].Included -and $drop.Problems.Count -eq 0) 'Mixed drop keeps the unsigned file unchecked'
+    $info = $drop.BaseInfo
     Assert-Integration ($info.Id -eq $baseId -and $info.Audit -and -not $info.NeedsSignature -and
         $info.SHA256 -eq (Get-FileHash -LiteralPath $basePath -Algorithm SHA256).Hash) 'Synthetic base XML imported'
     $request = [pscustomobject]@{ Name='Studio integration'; BaseId=$baseId; BaseInfo=$info; Folder=$folder; Items=@($row) }

@@ -162,7 +162,40 @@ function Get-ReviewItem([string]$Path) {
     } finally { $handle.Dispose() }
 }
 
+function Read-PolicyInputs([string[]]$Paths, $ProgressState) {
+    # Only an explicitly provided XML can select the target. Never discover a
+    # base by searching the application directory or by guessing from its name.
+    $applications=[Collections.Generic.List[string]]::new()
+    $basePath=$null
+    foreach ($path in $Paths) {
+        if ($ProgressState.Cancel) { throw 'Scan canceled. No files were added.' }
+        if ($path -match '\.xml$') {
+            $full=Get-CanonicalLocalPath $path
+            if ([IO.File]::Exists($full)) {
+                if ($basePath -and $basePath -ne $full) {
+                    throw 'Choose just one base policy XML. No files or policy IDs were changed.'
+                }
+                $basePath=$full
+                continue
+            }
+        }
+        $applications.Add($path)
+    }
+    $info=$null
+    if ($basePath) {
+        $ProgressState.Message='Checking the base policy XML'
+        try { $info=Read-BasePolicy $basePath }
+        catch { throw "Cannot use $basePath as a base policy. $($_.Exception.Message)" }
+    }
+    $scan=Read-Applications ($applications.ToArray()) $ProgressState
+    if ($ProgressState.Cancel) { throw 'Scan canceled. No files were added.' }
+    [pscustomobject]@{ Rows=$scan.Rows; Problems=$scan.Problems; BaseInfo=$info; HasApplications=($applications.Count -gt 0) }
+}
+
 function Read-Applications([string[]]$Paths, $ProgressState) {
+    # AppControl Manager's two-phase scan (see THIRD-PARTY-NOTICES.md).
+    # Count unique candidates before checking signatures. Revalidate each path at use.
+    $candidates = [Collections.Generic.List[string]]::new()
     $found = [Collections.Generic.List[object]]::new()
     $problems = [Collections.Generic.List[string]]::new()
     $queue = [Collections.Generic.Queue[string]]::new()
@@ -173,7 +206,7 @@ function Read-Applications([string[]]$Paths, $ProgressState) {
     while ($queue.Count -gt 0) {
         $p = $queue.Dequeue()
         if ($ProgressState.Cancel) { throw 'Scan canceled. No files were added.' }
-        if (++$count -gt 50000 -or $found.Count -ge 5000) { throw 'This scan is too large. Choose a smaller application folder (under 5,000 eligible files).' }
+        if (++$count -gt 50000) { throw 'This scan is too large. Choose a smaller application folder.' }
         try {
             $p = Get-CanonicalLocalPath $p
             if ($seen.ContainsKey($p)) { continue }
@@ -191,13 +224,22 @@ function Read-Applications([string[]]$Paths, $ProgressState) {
                         $queue.Enqueue($child)
                     }
                 }
+            } elseif ($p -match '\.(exe|dll|msi|ps1|vbs|js)$') {
+                $candidates.Add($p)
             } else {
-                $ProgressState.Message = "Checking $($found.Count+1)   /   $([IO.Path]::GetFileName($p))"
-                $found.Add((Get-ReviewItem $p))
+                $problems.Add("$p  -  Unsupported file type.")
             }
         } catch { $problems.Add("$p  -  $($_.Exception.Message)") }
         if ($ProgressState.Cancel) { throw 'Scan canceled. No files were added.' }
         if ($visited -gt 50000) { throw 'This scan is too large. Choose a folder with at most 50,000 entries.' }
+        if ($candidates.Count -gt 5000) { throw 'Choose a smaller group of up to 5,000 application files.' }
+    }
+    for ($i=0; $i -lt $candidates.Count; $i++) {
+        if ($ProgressState.Cancel) { throw 'Scan canceled. No files were added.' }
+        $p=$candidates[$i]
+        $ProgressState.Message="Checking $($i+1) of $($candidates.Count)   /   $([IO.Path]::GetFileName($p))"
+        try { $found.Add((Get-ReviewItem $p)) }
+        catch { $problems.Add("$p  -  $($_.Exception.Message)") }
     }
     [pscustomobject]@{ Rows=$found.ToArray(); Problems=$problems.ToArray() }
 }
@@ -208,6 +250,10 @@ function Test-Draft([xml]$Doc,[guid]$BaseId,[object[]]$Items) {
     $ids=Get-LinkedIds $Doc $ns
     if ($r.GetAttribute('PolicyType') -cne 'Supplemental Policy' -or $ids.PolicyID -eq $BaseId -or
         $ids.BasePolicyID -ne $BaseId) { throw 'The supplemental policy link could not be verified.' }
+    # The Wizard excludes the legacy PolicyTypeID and base-only option 17.
+    if ($r.SelectSingleNode("c:PolicyTypeID | c:Rules/c:Rule/c:Option[normalize-space(.)='Enabled:Allow Supplemental Policies']",$ns)) {
+        throw 'Unexpected legacy ID or base-only option in a supplemental policy.'
+    }
     if (-not $Items.Count) { throw 'The draft has no selected files.' }
     if ($r.SelectSingleNode('.//c:Deny | .//*[@FilePath] | .//c:DeniedSigner | .//c:FileRule | .//c:FileRuleReference | .//*[@PackageFamilyName]',$ns)) {
         throw 'Unexpected deny, generic, package or path rule. Review the source files.'
@@ -274,6 +320,9 @@ function Test-Draft([xml]$Doc,[guid]$BaseId,[object[]]$Items) {
     $attrs=@{}
     foreach ($attr in $r.SelectNodes('c:FileRules/c:FileAttrib',$ns)) {
         $key=$attr.GetAttribute('FileName')+'|'+$attr.GetAttribute('MinimumFileVersion')
+        if ($attr.SelectSingleNode("@*[name()!='ID' and name()!='FriendlyName' and name()!='FileName' and name()!='MinimumFileVersion'] | *")) {
+            throw 'Unexpected file identity attributes. Choose Hash to limit the rule to this build.'
+        }
         if (-not $approvedNames.ContainsKey($key)) { throw "Unexpected file identity $key. Check metadata or choose Hash." }
         $attrs[$attr.GetAttribute('ID')]=$key
     }
@@ -359,13 +408,30 @@ function Initialize-ConfigCI {
     Import-Module -Name $manifest -Scope Global -ErrorAction Stop
 }
 
+# Adapted from the Microsoft WDAC Wizard's CreateSignerPolicy.ps1.
+# Preserve the exact reviewed level. Never fall back to a broader rule.
+function Invoke-RuleCreation([string]$Path,[string]$Choice) {
+    ConfigCI\New-CIPolicyRule -DriverFilePath $Path -Level $Choice -ErrorAction Stop
+}
+
 function Get-FileRules([string]$Path,[string]$Choice) {
-    ConfigCI\New-CIPolicyRule -DriverFilePath $Path -Level $Choice -ErrorAction Stop |
-        Where-Object { $_.UserMode -eq $true }
+    # Some Windows builds fail on first use. Discard partial output and retry
+    # only the documented missing-key failure, once, on the same locked input.
+    try { $rules=@(Invoke-RuleCreation $Path $Choice) }
+    catch {
+        if ($_.Exception.GetBaseException() -isnot [Collections.Generic.KeyNotFoundException]) { throw }
+        $rules=@(Invoke-RuleCreation $Path $Choice)
+    }
+    foreach ($rule in $rules) {
+        # Some ConfigCI versions expose the signing scenario on the rule.
+        # Always validate the serialized scenario bindings before compilation.
+        if (-not $rule.PSObject.Properties['UserMode'] -or $rule.UserMode -eq $true) { $rule }
+    }
 }
 
 function Write-RulePolicy([string]$Xml,[object[]]$Rules) {
-    $null=ConfigCI\New-CIPolicy -FilePath $Xml -Rules $Rules -MultiplePolicyFormat -UserPEs -ErrorAction Stop
+    # Pass the reviewed rule objects directly. Do not request another folder scan.
+    $null=ConfigCI\New-CIPolicy -FilePath $Xml -Rules $Rules -MultiplePolicyFormat -ErrorAction Stop
 }
 
 function Set-DraftIdentity([string]$Xml,[guid]$BaseId,[string]$Name) {

@@ -13,6 +13,6 @@ if ($Mode -eq 'Verify') {
     return
 }
 . (Join-Path $PSScriptRoot 'Engine.ps1')
-if ($Mode -eq 'Scan') { Read-Applications $Payload $Tracker }
+if ($Mode -eq 'Scan') { Read-PolicyInputs $Payload $Tracker }
 elseif ($Mode -eq 'Export') { Export-PolicyDraft $Payload $Tracker }
 else { throw 'Unknown operation.' }

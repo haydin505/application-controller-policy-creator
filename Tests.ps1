@@ -172,6 +172,29 @@ foreach ($node in $publisherOnly.SelectNodes("//*[local-name()='Allow' or local-
 Check 'Publisher only' ((Test-Draft $publisherOnly $base @($items[0])) -eq $policy)
 Check 'Manual ID recorded' ((Get-BaseSource ([pscustomobject]@{BaseInfo=$null}) $base).Kind -eq 'Manual')
 
+Reject 'Legacy policy identifier' { Test-Draft ([xml]$draft.Replace('<FileRules>','<PolicyTypeID/><FileRules>')) $base $items } 'legacy'
+Reject 'Base policy option 17' { Test-Draft ([xml]$draft.Replace('<FileRules>','<Rules><Rule><Option>Enabled:Allow Supplemental Policies</Option></Rule></Rules><FileRules>')) $base $items } 'base-only'
+Reject 'Alternative identity' { Test-Draft ([xml]$draft.Replace('ID="F" FileName','ID="F" InternalName="*" FileName')) $base $items } 'identity'
+
+& {
+    $calls=[Collections.Generic.List[string]]::new()
+    function Invoke-RuleCreation($Path,$Choice) {
+        $calls.Add($Choice)
+        if ($Path -eq 'fail') { throw 'unrelated error' }
+        if ($calls.Count -eq 1 -or $Path -eq 'repeat') {
+            'Incomplete result'
+            throw [Collections.Generic.KeyNotFoundException]::new('missing key')
+        }
+        [pscustomobject]@{UserMode=$false}
+        [pscustomobject]@{UserMode=$true}
+    }
+    $rules=@(Get-FileRules 'synthetic' 'Hash')
+    Check 'One clean retry, same level and no kernel rules' ($rules.Count -eq 1 -and $rules[0].UserMode -and ($calls -join ',') -eq 'Hash,Hash')
+    Reject 'Second missing-key error stops' { Get-FileRules 'repeat' 'Hash' } 'missing key'
+    Reject 'Other errors stop immediately' { Get-FileRules 'fail' 'FilePublisher' } 'unrelated'
+    Check 'Retries limited to missing key' ($calls.Count -eq 5)
+}
+
 # Simulate the platform boundary in a child scope. Everything from digest generation
 # through staging, XML and receipt checks, file moves and cleanup uses real local IO.
 & {
@@ -220,6 +243,22 @@ Check 'Manual ID recorded' ((Get-BaseSource ([pscustomobject]@{BaseInfo=$null}) 
         [IO.File]::WriteAllText($baseFile,$baseText)
         [IO.File]::WriteAllText($signedFile,'Not a real executable')
         [IO.File]::WriteAllText($scriptFile,'# inert test fixture')
+        $drop=Read-PolicyInputs @($signedFile,$baseFile,$scriptFile) $tracker
+        Check 'Mixed drop imports exactly one base' ($drop.BaseInfo.Id -eq $base -and $drop.BaseInfo.Path -eq $baseFile)
+        Check 'Mixed drop only scans application inputs' ($drop.Rows.Count -eq 2 -and $drop.Problems.Count -eq 0)
+        $onlyBase=Read-PolicyInputs @($baseFile) $tracker
+        Check 'Drop base before files' ($onlyBase.Rows.Count -eq 0 -and $onlyBase.BaseInfo.Id -eq $base)
+        $folderScan=Read-PolicyInputs @($folder) $tracker
+        Check 'Folder scan ignores contained XML' ($null -eq $folderScan.BaseInfo -and $folderScan.Rows.Count -eq 2)
+        $overlap=Read-PolicyInputs @($signedFile,$folder,$scriptFile) $tracker
+        Check 'Unique candidate progress' ($overlap.Rows.Count -eq 2 -and $tracker.Message -match 'Checking 2 of 2')
+        $other=Join-Path $folder 'Other.XML'
+        try {
+            [IO.File]::WriteAllText($other,'<unrelated/>')
+            Reject 'Ambiguous drop' { Read-PolicyInputs @($baseFile,$signedFile,$other) $tracker } 'just one'
+            Reject 'Invalid XML prevents partial import' { Read-PolicyInputs @($signedFile,$other) $tracker } 'Cannot use'
+            Reject 'Cancel mixed drop' { Read-PolicyInputs @($signedFile,$baseFile) @{Cancel=$true} } 'canceled'
+        } finally { [IO.File]::Delete($other) }
         $req=[pscustomobject]@{ BaseId=$base; Name='Fixtures'; Folder=$folder; BaseInfo=(Read-BasePolicy $baseFile)
             Items=@((Get-ReviewItem $signedFile),(Get-ReviewItem $scriptFile)) }
         Check 'Base digest' ($req.BaseInfo.SHA256 -eq (Get-FileHash -LiteralPath $baseFile).Hash)

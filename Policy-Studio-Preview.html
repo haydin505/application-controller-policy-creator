@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Policy Studio · Interactive preview</title>
+<style>
+:root {
+    --accent:#007766; --accent2:#005f52; --mint:#e5f6f0; --ink:#16282e; --muted:#536571; --line:#dce4e7;
+    --secondary:#425765; --bg:#f0f4f6; --white:#fff; --red:#a62e32; --blue:#305ea3;
+    --mono:Consolas,"SFMono-Regular",Menlo,monospace; color-scheme:light;
+    font:14px/1.45 "Segoe UI", -apple-system, BlinkMacSystemFont, "Inter","Arial",sans-serif;
+    color:var(--ink); background:var(--bg);
+}
+* { box-sizing:border-box }
+body { margin:0; padding:24px 24px 20px; -webkit-text-size-adjust:100% }
+h1,h2,h3,p,ul { margin:0 }
+button,input,select { margin:0; font:inherit; color:inherit }
+button,select,label:has(input[type="checkbox"]),label:has(input[type="radio"]) { cursor:pointer }
+button:disabled,input:disabled { cursor:default }
+button { background:#fff; border:1px solid #cbd6da; border-radius:7px; min-height:35px; padding:6px 13px; font-size:13px; font-weight:600; display:inline-flex; align-items:center; justify-content:center; gap:7px; white-space:nowrap; line-height:1.25; transition:background .12s,border-color .12s; }
+button:not(:disabled):hover { background:#f2f8f7; border-color:#8cbdb5 }
+button:disabled { color:#8b999f; border-color:#e6eaec; background:#fcfdfe }
+button.plain { border-color:transparent; background:transparent; padding:6px 8px; color:var(--muted) }
+button.plain:not(:disabled):hover { border-color:transparent; color:var(--accent2); background:#edf6f4 }
+button.plain:disabled { color:#89979e }
+button.primary { background:var(--accent); color:#fff; border-color:var(--accent); box-shadow:0 1px 3px #00352912 }
+button.primary:not(:disabled):hover { background:var(--accent2); border-color:var(--accent2) }
+button.primary:disabled { background:#dfe7e8; color:#64757b; border-color:#dfe7e8; box-shadow:none }
+button.tint { border-color:#a9d3ca; color:var(--accent2) }
+button.red:not(:disabled) { color:var(--red) }
+button.red:not(:disabled):hover { color:var(--red); background:#fff1f1 }
+input[type="text"],input[type="search"],select { border:1px solid #ccd7da; border-radius:7px; padding:6px 10px; background:#fff; width:100%; min-width:0; min-height:35px }
+input[type="checkbox"],input[type="radio"] { width:17px; height:17px; accent-color:var(--accent); flex:0 0 auto }
+input[type="checkbox"]:enabled,input[type="radio"]:enabled { cursor:pointer }
+:focus-visible { outline:2px solid #047569; outline-offset:2px }
+button:focus-visible.primary { outline-offset:3px }
+svg { display:block; flex:none }
+.ico { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round }
+#symbols { position:absolute; overflow:hidden; width:0; height:0 }
+.flex { display:flex; align-items:center; gap:10px }
+.between { justify-content:space-between }
+.muted { color:var(--muted) }
+.window { max-width:1080px; margin:auto; border:1px solid #d7e1e3; border-radius:15px; background:#fff; box-shadow:0 10px 36px #153b4609,0 2px 5px #153b4606; overflow:hidden }
+header { padding:18px 28px; display:flex; align-items:center; gap:11px; border-bottom:1px solid var(--line) }
+.brand { background:var(--accent); color:white; border-radius:10px; width:37px; height:37px; display:grid; place-items:center; flex:none }
+.brand svg { width:24px; height:24px }
+h1 { font-size:21px; font-weight:660; line-height:1.1; letter-spacing:-.6px }
+.company { font-size:10px; font-weight:700; letter-spacing:1.6px; padding:3px 6px 3px 8px; border:1px solid #d8e2e5; color:#445a63; border-radius:5px; background:#f8fafb }
+.preview { padding:5px 11px; font-weight:600; background:#edf3ff; color:#355b91; font-size:12px; margin-left:auto; border-radius:20px; display:inline-flex; align-items:center; gap:6px; white-space:nowrap }
+.preview .ico { width:15px; height:15px }
+section { padding:20px 28px }
+section+section { border-top:1px solid #e5ebed }
+h2 { display:flex; align-items:center; gap:9px; font-size:17px; letter-spacing:-.3px; font-weight:650 }
+.step { display:inline-grid; place-items:center; font:700 12px/1 "Segoe UI",sans-serif; color:#006252; background:var(--mint); width:23px; height:23px; border-radius:7px }
+.drop { margin-top:13px; padding:16px 20px; border:1.5px dashed #81beb2; border-radius:10px; background:#f4fbf9; display:flex; align-items:center; gap:18px }
+.dragging .drop { background:#d7f4eb; border-color:var(--accent) }
+.illustration { width:63px; height:55px; margin-right:2px; flex:none }
+.drop b { display:block; font-size:15px; margin-bottom:3px; letter-spacing:-.25px }
+.drop p { font-size:13px; color:#4a6664 }
+.drop .actions { margin-left:auto; gap:8px }
+.drop .actions button { min-height:37px }
+#review { padding-top:17px; padding-bottom:16px }
+#guideButton { font-size:13px; color:var(--accent2); min-height:28px; gap:6px }
+#guide { margin:10px 0; padding:12px 14px; font-size:13px; background:#f4f8fa; border-radius:7px }
+#guide p+p { margin-top:7px }
+.toolbar { display:flex; align-items:center; gap:6px; margin:12px 0 }
+.find { width:260px; max-width:100%; margin-right:auto; position:relative }
+.find svg { position:absolute; left:10px; top:50%; transform:translateY(-50%); color:#6b7b83 }
+.find input { padding-left:33px; font-size:13px }
+.find input::placeholder { color:#61747b }
+.list { border:1px solid var(--line); border-radius:9px; overflow:hidden }
+.head,.file { display:grid; align-items:center; grid-template-columns:74px minmax(200px,1.25fr) minmax(180px,1fr) 168px; gap:12px; padding-right:16px }
+.head { background:#f4f7f8; min-height:33px; font-size:12px; color:var(--secondary); font-weight:600; }
+.head span:first-child { text-align:center }
+.file { min-height:58px; padding-top:7px; padding-bottom:7px; border-top:1px solid #e5ebed; background:#fff; transition:background .15s }
+.file.selected { background:#f2faf7; box-shadow:inset 3px 0 var(--accent) }
+.file:hover { background:#f5f9fa }
+.file.selected:hover { background:#ebf7f3 }
+.file .box { display:grid; place-items:center; align-self:stretch }
+.file .box:has(input:disabled) { cursor:default }
+.path,.fileTitle,.pub { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.fileTitle { display:block; font-size:14px; font-weight:600; line-height:1.4 }
+.inspect { display:flex; align-items:center; max-width:100%; gap:3px; padding:0; min-height:0; border:0; border-radius:4px; background:transparent; color:#144f56 }
+.inspect .ico { width:15px; height:15px; color:#51858a }
+.inspect:not(:disabled):hover { background:transparent; color:var(--accent) }
+.inspect:hover .fileTitle { text-decoration:underline }
+.path { display:block; color:var(--muted); font-size:12px; margin-top:1px }
+.item,.left { min-width:0 }
+.type { width:31px; height:34px; border-radius:7px; flex:none; display:grid; place-items:center; background:#edf2fc; color:var(--blue) }
+.type svg { width:18px; height:18px }
+.type.dll { background:#f1eefb; color:#735aa8 }
+.type.ps1 { background:#edf2f5; color:#466271 }
+.type.bad { background:#fff1f0; color:var(--red) }
+.issuer { min-width:0; font-size:12.5px }
+.pub { display:block; color:#29434a; font-size:13px; font-weight:500 }
+.state { display:flex; align-items:center; gap:4px; font-size:12px; margin-top:1px; font-weight:500 }
+.state svg { width:14px; height:14px }
+.good { color:var(--accent2) }
+.caution { color:#8c5605 }
+.danger { color:var(--red) }
+select { font-size:13px; padding:5px 8px; min-height:31px; appearance:auto }
+.rule { display:flex; align-items:center; min-width:0 }
+.fixed { font-size:13px; color:#435962; display:flex; gap:6px; align-items:center; padding:0 6px; white-space:nowrap }
+.fixed.danger { color:var(--red) }
+.fixed svg { width:15px; height:15px }
+.empty { padding:25px 15px; text-align:center; border-top:1px solid var(--line); color:var(--muted) }
+.footline { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:11px; font-size:12.5px; color:var(--muted); min-height:20px }
+#counts { font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
+#counts strong { color:var(--accent2) }
+#notice { text-align:right; margin-left:auto }
+#notice.caution { color:#8c5605; font-weight:600 }
+#showAll { font-size:12.5px; color:var(--accent2); min-height:28px; padding-block:4px }
+#draft { background:#fbfcfd; padding-bottom:22px }
+.fields { display:grid; grid-template-columns:1fr 1.26fr auto; gap:15px; align-items:end; margin-top:13px }
+.fields label { display:flex; flex-direction:column; gap:5px; font-size:12.5px; font-weight:600; min-width:0; color:#415862 }
+.fields input { font-weight:400; color:var(--ink); height:38px; font-size:13.5px }
+.fields input[readonly] { background:#f0f4f6; border-color:#e2e8ea; font:12.5px var(--mono); color:#4f626e }
+.fields input[aria-invalid="true"] { border-color:var(--red) }
+#nameError { font-size:13px; margin-top:6px }
+#export { min-height:38px; padding-inline:21px }
+.note { display:flex; align-items:flex-start; gap:6px; color:var(--muted); margin-top:11px; font-size:12.5px }
+.note svg { margin-top:1px }
+dialog { border:1px solid var(--line); border-radius:14px; padding:0; margin:auto; width:min(540px,94vw); color:var(--ink); box-shadow:0 22px 80px rgba(10,29,37,.25); max-height:90dvh; scroll-padding-block:66px }
+body:has(dialog[open]) { overflow:hidden }
+dialog::backdrop { background:rgba(18,37,45,.42) }
+.dhead { display:flex; align-items:center; justify-content:space-between; padding:13px 16px 12px 22px; border-bottom:1px solid var(--line); position:sticky; top:0; background:#fff }
+h3 { font-size:18px; font-weight:650; letter-spacing:-.35px }
+#dbody { padding:16px 22px 22px; font-size:14px; overflow-wrap:anywhere }
+#dbody p { color:var(--muted) }
+#dbody p+p {margin-top:10px}
+.modalList { list-style:none; padding:0; margin-top:12px; border:1px solid var(--line); border-radius:9px; overflow:hidden }
+.modalList li+li { border-top:1px solid #e6eded }
+.modalList label,.modalList .row { display:flex; align-items:center; gap:12px; padding:10px 11px; min-height:45px; line-height:1.35; flex-wrap:wrap; overflow-wrap:anywhere }
+.modalList .row { justify-content:space-between; gap:5px; font-size:13px }
+.modalList .row em { color:var(--accent2); font-style:normal; font-weight:600 }
+.modalList label:hover { background:#f3faf8 }
+.modalList label:has(input:checked) { background:#edf8f4 }
+.modalList label span { flex:1; min-width:0; overflow-wrap:anywhere }
+.modalList small { display:block; margin-top:2px; color:var(--muted); font-size:12px }
+.dactions { padding:13px 22px; display:flex; align-items:center; justify-content:flex-end; gap:9px; background:#fafcfd; border-top:1px solid var(--line); position:sticky; bottom:0 }
+.summary { margin:15px 0 0; padding:12px; border-radius:8px; background:#f1f7f8; overflow-wrap:anywhere; font-size:13px }
+.summary div { margin-top:4px; font:12px var(--mono); color:#486172 }
+.details { display:grid; grid-template-columns:auto minmax(0,1fr); font-size:13px; gap:10px 15px; margin:16px 0 }
+.details dt { color:var(--muted) }
+.details dd { font-weight:600; margin:0; min-width:0 }
+.details .state { font-size:13px; font-weight:600; margin-top:0 }
+.details code { font:12px/1.5 var(--mono) }
+.callout { border-radius:8px; padding:11px 13px; font-size:13px; background:#edf8f4; color:var(--accent2) }
+.callout + .callout { margin-top:8px }
+.callout.warning { background:#fff6e6; color:#7a4804; margin-top:12px }
+.callout.blocked { background:#fff1f0; color:var(--red) }
+.callout strong { display:block; margin-bottom:3px }
+.reviewItem { padding:10px 12px }
+.reviewItem .row { padding:0; min-height:0 }
+.reviewItem small.caution { color:#8c5605; font-weight:600 }
+.reviewCounts { margin-top:14px; font-size:13px; font-weight:600; color:var(--secondary) }
+.disclaimer { margin-top:14px; font-size:12.5px }
+@media (max-height:820px) and (min-width:901px) {
+    body { padding-block:12px }
+    header { padding-block:12px }
+    section,#review,#draft { padding-block:13px }
+    .drop { margin-top:9px; padding-block:10px }
+    .toolbar { margin-block:9px }
+    .file { min-height:55px }
+}
+[hidden] { display:none!important }
+@media (max-width:900px) {
+    body { padding:16px }
+    section,header { padding-inline:19px }
+    .head,.file { grid-template-columns:64px minmax(150px,1.25fr) minmax(122px,1fr) 135px; gap:8px; padding-right:12px }
+    .drop { padding:14px; gap:13px }
+    .drop .actions { flex-direction:column; gap:5px }
+    .drop .actions button { width:100%; min-height:33px }
+    .fields { grid-template-columns:1fr 1.35fr auto; gap:10px }
+    #export { padding-inline:12px }
+    .fields input[readonly] { font-size:11.5px }
+    .toolbar { flex-wrap:wrap }
+    .find { width:auto; flex:1; min-width:145px }
+    .toolbar button { font-size:12px; padding-inline:7px }
+}
+@media (max-width:735px) {
+    .fields { grid-template-columns:1fr }
+    .toolbar .find { flex:1 0 100% }
+    .toolbar { justify-content:space-between; gap:6px }
+    .fields input,.find input { font-size:16px; min-height:42px }
+    .fields input[readonly] { font-size:clamp(10.8px,3.1vw,13px) }
+    .toolbar button { min-height:38px }
+}
+@media (max-width:620px) {
+    body { padding:0 }
+    .window { border:0; box-shadow:none; border-radius:0 }
+    header { flex-wrap:wrap; gap:9px; padding:13px 16px }
+    h1 { font-size:19px }
+    .company { font-size:9px }
+    .brand { width:32px; height:32px; border-radius:8px }
+    .brand svg { width:21px; height:21px }
+    .preview { order:4; margin:0; margin-right:auto; padding:4px 9px; font-size:12px }
+    #reset { margin-left:auto; gap:5px; font-size:12px; padding:4px; min-height:32px }
+    section { padding:16px }
+    h2 { font-size:16px }
+    .drop { padding:14px; gap:9px; display:grid; grid-template-columns:44px 1fr }
+    .drop .actions { flex-direction:row; grid-column:1/-1; width:100%; gap:9px; margin-top:2px }
+    .drop .actions button { min-height:40px }
+    .drop b { font-size:14px }
+    .drop p { font-size:12px; margin-top:4px; line-height:1.4 }
+    .illustration { width:44px; height:45px }
+    .head { display:none }
+    .file { grid-template-columns:28px 1fr 132px; grid-template-rows:auto auto; gap:7px 6px; padding:12px 10px }
+    .file:first-child { border-top:none }
+    .file .box { grid-column:1; grid-row:1/-1; align-self:stretch }
+    .file .box input { width:19px; height:19px }
+    .file .item { grid-column:2/-1; gap:8px }
+    .issuer { grid-column:2; align-self:center }
+    .type { width:27px; height:33px; border-radius:5px }
+    .type svg { width:16px; height:16px }
+    .rule { grid-column:3; justify-content:flex-end }
+    .rule select { height:38px; font-size:14px; padding:5px }
+    .fixed { padding-right:2px }
+    .state,.pub { font-size:11.5px }
+    .toolbar { display:grid; grid-template-columns:1fr 1fr; gap:6px 8px }
+    .toolbar .find { grid-column:1/-1; width:100%; margin-right:0 }
+    .toolbar button { font-size:12px; padding-inline:7px }
+    #selectSigned { grid-column:1/-1 }
+    .toolbar button.plain { border-color:var(--line) }
+    .footline { display:flex; flex-wrap:wrap; gap:4px 10px }
+    #notice { text-align:left; margin-left:0 }
+    .fileTitle { font-size:14px }
+    .inspect { padding-top:3px; min-height:27px }
+    .details { grid-template-columns:1fr; gap:1px }
+    .details dt:not(:first-child) { margin-top:8px }
+    .fields { gap:13px }
+    #export { min-height:43px; width:100%; font-size:14px }
+    .dhead,.dactions,#dbody { padding-inline:15px }
+    #guideButton { font-size:12px }
+}
+@media (max-width:360px) {
+    .company { display:none }
+    section { padding-inline:12px }
+    .file { grid-template-columns:22px 1fr 115px; padding-inline:7px }
+    .rule select { font-size:12px }
+    .toolbar button { font-size:11.5px }
+}
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" id="symbols" aria-hidden="true">
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2 3.8 5v6.4c0 5.3 4.4 8.4 8.2 10.5 3.8-2.1 8.2-5.2 8.2-10.5V5z"/><path d="m8 11.6 2.7 2.7 5.6-5.7"/></symbol>
+<symbol id="i-preview" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 9a8.5 8.5 0 1 1 .7 8M4 3v6h6"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm8 0v5h5M8 14h7m-3.5-3.5v7"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M2 7V6a2 2 0 0 1 2-2h6l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7zm0 2h20"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.4"/><path d="M12 11v5m0-9v.3"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
+<symbol id="i-detail" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="m7.5 12 3.1 3 6-6"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18m-12 0V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></symbol>
+<symbol id="i-exe" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2"/><path d="M2.5 9h19M6 6.5h.1m3 0h.1M8 12v5m4-5h5m-5 3h3"/></symbol>
+<symbol id="i-dll" viewBox="0 0 24 24"><path d="m12 2.5-9 5v9l9 5 9-5v-9zM3 7.5l9 5 9-5m-9 5v9M7.5 5l9 5"/></symbol>
+<symbol id="i-ps1" viewBox="0 0 24 24"><rect x="2" y="4.5" width="20" height="15" rx="2"/><path d="m6 9 3 3-3 3m6 0h5"/></symbol>
+<symbol id="i-stop" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5.7 5.7 18.3 18.3"/></symbol>
+<symbol id="i-hash" viewBox="0 0 24 24"><path d="M5 9h15M4 15h15M10 4 7 20m10-16-3 16"/></symbol>
+<symbol id="i-out" viewBox="0 0 24 24"><path d="M4 14v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5m-8 1V3m-5 5 5-5 5 5"/></symbol>
+</svg>
+<main class="window">
+<header>
+<div class="brand"><svg class="ico" aria-hidden="true"><use href="#i-shield"/></svg></div>
+<h1>Policy Studio</h1><span class="company">VAHDET</span>
+<span class="preview"><svg class="ico" aria-hidden="true"><use href="#i-preview"/></svg>Preview · Sample files</span>
+<button class="plain" id="reset"><svg class="ico" aria-hidden="true"><use href="#i-reset"/></svg>Reset demo</button>
+</header>
+<section>
+<h2><span class="step">1</span>Add applications</h2>
+<div class="drop">
+<svg class="illustration" viewBox="0 0 76 64" fill="none" aria-hidden="true">
+<path d="M6 49V16c0-3 2-5 5-5h15l7 7h24c4 0 6 2 6 6v24c0 4-3 6-6 6H12c-4 0-6-2-6-5z" fill="#9bded0" stroke="#148d7c" stroke-width="1.5"/>
+<rect x="18" y="11" width="32" height="36" rx="3" transform="rotate(-9 18 11)" fill="#ebfffb" stroke="#199a86" stroke-width="1.3"/>
+<rect x="27" y="5" width="30" height="35" rx="3" transform="rotate(6 27 5)" fill="white" stroke="#199a86" stroke-width="1.3"/>
+<path d="m32 13 16 2m-17 4 12 1" stroke="#81cbbb" stroke-width="2" stroke-linecap="round"/>
+<path d="m6 49 6-21c.6-2 2-3 5-3h45c3 0 5 2 4 5l-6 21c-.5 2-2 3-5 3H11c-4 0-6-2-5-5z" fill="#cef1e7" stroke="#148d7c" stroke-width="1.5"/>
+<circle cx="57" cy="48" r="13" fill="#007766" stroke="#f4fbf9" stroke-width="3"/><path d="M57 43v10m-5-5h10" stroke="white" stroke-width="2" stroke-linecap="round"/>
+</svg>
+<div><b>Try a sample file or folder</b><p>Explore fictional applications. This preview ignores real files you drop here.</p></div>
+<div class="actions flex"><button id="addFiles"><svg class="ico" aria-hidden="true"><use href="#i-file"/></svg>Add files</button><button id="addFolder" class="primary"><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg>Add folder</button></div>
+</div>
+</section>
+<section id="review">
+<div class="between flex">
+<h2><span class="step">2</span>Review rules</h2>
+<button id="guideButton" class="plain" aria-expanded="false" aria-controls="guide"><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg>Rule guide</button>
+</div>
+<div id="guide" hidden>
+<p><b>FilePublisher</b> covers a specific signed file at or above its minimum version from the same publisher. It can cover future updates. Use it when you trust the vendor’s updates for that file.</p>
+<p><b>Hash</b> covers a specific build. Use it for an unsigned file you have independently checked or to restrict a signed application to one build. Review it again when the file changes.</p>
+<p><b>Invalid signatures</b> stay excluded. Selecting visible signed files respects your current search. Clearing or removing applies to all selected rows, even hidden ones.</p>
+</div>
+<div class="toolbar">
+<div class="find"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><input id="search" type="search" placeholder="Find a file or publisher" aria-label="Search sample files and publishers" autocomplete="off" spellcheck="false"></div>
+<button id="selectSigned" class="tint"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>Select visible signed</button>
+<button id="clear" class="plain">Clear selection</button>
+<button id="remove" class="plain red"><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg>Remove selected</button>
+</div>
+<div class="list" role="table" aria-label="Sample rules">
+<div class="head" role="row"><span role="columnheader">Include</span><span role="columnheader">File</span><span role="columnheader">Verified publisher</span><span role="columnheader">Rule</span></div>
+<div id="rows" role="rowgroup"></div>
+</div>
+<div class="footline" role="status" aria-atomic="true">
+<div id="counts"></div>
+<button type="button" class="tint" id="showAll" hidden>Show all files</button>
+<span id="notice"></span>
+</div>
+</section>
+<section id="draft">
+<h2><span class="step">3</span>Export a draft</h2>
+<div class="fields">
+<label>Policy name<input id="name" type="text" value="Vahdet-Design-Apps" maxlength="80" aria-describedby="nameError" autocomplete="off" spellcheck="false"></label>
+<label>Base policy ID · Sample<input type="text" id="guid" readonly value="11111111-2222-4333-8444-555555555555" aria-label="Sample base policy ID"></label>
+<button class="primary" id="export"><svg class="ico" aria-hidden="true"><use href="#i-out"/></svg>Review draft</button>
+</div>
+<p role="alert" class="danger" id="nameError" hidden></p>
+<p class="note"><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg>Preview only. Review uses sample files. Nothing is saved, signed or installed.</p>
+</section>
+</main>
+<dialog id="modal" aria-labelledby="dialogTitle">
+<div class="dhead"><h3 id="dialogTitle"></h3><button id="close" class="plain" aria-label="Close dialog"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+<div id="dbody"></div>
+<div class="dactions"><button id="cancel">Cancel</button><button id="confirm" class="primary">Add</button></div>
+</dialog>
+<noscript>This interactive preview requires JavaScript. Use the Windows app to review actual files.</noscript>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const icon = id => '<svg class="ico" aria-hidden="true"><use href="#i-'+id+'"/></svg>';
+// Fictional metadata. The sample fingerprints are SHA-256 of "sample:" plus the name.
+const library = [
+ ['ArcForge.exe','ArcForge CAD','ArcForge Design','Verified','6.4.2.0',
+  '109868B929A5E9B15A3FC7EB437D015A6DB70C8D4BA3BBFF8CADF1672D668E0D'],
+ ['MeshCore.dll','ArcForge CAD','ArcForge Design','Verified','6.4.1.0',
+  '3669193FD2661B41FA42A2D00435B92FCB6ADE4DACA86A6F4C13552685EA55D1'],
+ ['PrepareJob.ps1','Lab Tools','','Unsigned','',
+  '99E3C2C8FAB6711FD391203873E32182D49FC6ED57668FC9F9D2C2BEDEFF01C5'],
+ ['OldConverter.exe','Lab Tools','','Invalid signature','1.9.0.0',
+  'CF31B4EA76D252645E5D1160EBC631CCA1C39BBBE1542F9FEC1AED0E11F4DF57'],
+ ['LayerWorks.exe','LayerWorks','LayerWorks Lab','Verified','3.7.0.0',
+  '99A2353975EBE73AFAE6D058D99EDE61C5DCB4431F0A86BE38944F6243AD85E6'],
+ ['PackParts.dll','LayerWorks','LayerWorks Lab','Verified','3.7.0.0',
+  '892AFC087590C2B1037B905DA3192A46C5F8410CA321E45EA9522C81A237E6A9'],
+ ['CheckLayers.ps1','LayerWorks','','Unsigned','',
+  '3703014FEC196FFB36121E7775381818A3F096F8EBABB2D8623B07F8A9E4943C'],
+ ['JobViewer.exe','Job Viewer','Sable Engineering','Verified','2.4.1.0',
+  'F1EDFCB351E7FA5565CD2D75B3319CB7636B06C9E5322392662D317902FEE475'],
+ ['LocalReport.ps1','Lab Tools','','Unsigned','',
+  '699F85EA69AD2D42B3E4215472D125A7A8FE09E4C1BC347B494FD2FF3FEC619A']
+].map(([name,folder,publisher,state,version,fingerprint],id)=> {
+    const verified=state==='Verified', blocked=state==='Invalid signature', ext=name.split('.').pop();
+    return {name,folder,publisher,state,version,fingerprint,id,verified,blocked,ext,path:'C:\\Program Files\\'+folder+'\\',defaultRule:blocked?'Excluded':verified?'FilePublisher':'Hash'};
+});
+const initialized = row=>({...row,chosen:false,rule:row.defaultRule});
+let files=[], visible=[], popupAction=null;
+function selected() { return files.filter(f=>f.chosen&&!f.blocked) }
+function selectionInfo(){
+    const chosen=selected();
+    const signedRules=chosen.filter(f=>f.rule==='FilePublisher').length;
+    const unsigned=chosen.filter(f=>!f.verified).length;
+    const hidden=chosen.filter(f=>!visible.includes(f)).length;
+    const counts=signedRules+' FilePublisher · '+(chosen.length-signedRules)+' Hash';
+    return {chosen,unsigned,hidden,counts};
+}
+function validName() {
+    return /^[\p{L}\p{Nd}][\p{L}\p{Nd} ._()-]{0,79}$/u.test($('name').value.trim());
+}
+function sync() {
+    const {chosen,unsigned,hidden,counts}=selectionInfo();
+    const filtered=Boolean($('search').value.trim());
+    $('showAll').hidden=!filtered;
+    $('counts').innerHTML='<strong>'+chosen.length+' of '+files.length+' selected</strong> · '+counts+
+        (filtered?' · '+visible.length+' shown':'')+
+        (hidden?' · <b class="caution">'+hidden+' hidden '+(hidden===1?'selection':'selections')+'</b>':'');
+    $('notice').classList.toggle('caution',unsigned>0);
+    $('notice').textContent=unsigned ? unsigned+' unsigned · Check the source before approval.' :
+        chosen.length ? 'Review all selected files before export.' :
+        files.length ? 'Select a file name to inspect its rule.' : 'Add sample files to begin.';
+    const valid=validName();
+    $('nameError').hidden=valid;
+    const error=valid?'':'Start with a letter or number. You can also use spaces, periods, underscores, parentheses and hyphens.';
+    if ($('nameError').textContent !== error) $('nameError').textContent=error;
+    $('name').setAttribute('aria-invalid',String(!valid));
+    $('selectSigned').disabled=!visible.some(f=>f.verified&&!f.chosen);
+    $('clear').disabled=$('remove').disabled=chosen.length===0;
+    $('export').disabled=!chosen.length || !valid;
+    const full=library.every(s=>files.some(f=>s.id===f.id));
+    $('addFiles').disabled=$('addFolder').disabled=full;
+    for(const f of visible){
+        $('r'+f.id).classList.toggle('selected',f.chosen);
+        $('c'+f.id).checked=f.chosen;
+    }
+}
+function statusLabel(f) {
+    const tone=f.verified?'good':f.blocked?'danger':'caution';
+    return '<span class="state '+tone+'">'+icon(f.verified?'check':f.blocked?'stop':'info')+f.state+'</span>';
+}
+function inspectFile(f) {
+    let explanation='Only this exact build is covered. Review the file again after any change.';
+    if (f.blocked) explanation='The signature failed validation. This file cannot be included, even with a Hash rule.';
+    else if (!f.verified) explanation='Check the script and its source independently. A Hash rule covers this build only.';
+    else if (f.rule==='FilePublisher') explanation='Allows '+f.name+' from '+f.publisher+' at version '+f.version+' or newer. Choose Hash to limit trust to this build.';
+    const tone=f.blocked?'blocked':f.verified?'':'warning';
+    popup(f.name,
+        '<p>Sample file · '+(f.chosen?'Selected':'Unselected')+'</p>'+
+        '<dl class="details"><dt>Path</dt><dd>'+f.path+f.name+'</dd>'+
+        '<dt>Signature</dt><dd>'+statusLabel(f)+'</dd>'+
+        '<dt>Publisher</dt><dd>'+(f.publisher||'No verified publisher')+'</dd>'+
+        (f.version?'<dt>File version</dt><dd>'+f.version+'</dd>':'')+
+        '<dt>Review SHA-256</dt><dd><code>'+f.fingerprint+'</code></dd></dl>'+
+        '<div class="callout '+tone+'"><strong>'+f.rule+'</strong>'+explanation+'</div>'+
+        '<p class="disclaimer">All details are fictional. The review fingerprint helps detect changes. Windows generates its own code integrity hashes.</p>',
+        'Done',null,true);
+}
+function render() {
+    const q=$('search').value.trim().toLowerCase();
+    visible=files.filter(f=>[f.path,f.name,f.publisher,f.state].join(' ').toLowerCase().includes(q));
+    $('rows').innerHTML=visible.map(f=>{
+        const rule=f.verified?'<select id="s'+f.id+'" aria-label="Rule for '+f.name+'"><option>FilePublisher</option><option>Hash</option></select>':
+        '<span class="fixed '+(f.blocked?'danger':'')+'">'+icon(f.blocked?'stop':'hash')+f.rule+'</span>';
+        return '<div id="r'+f.id+'" role="row" class="file">'+
+        '<label class="box" role="cell"><input id="c'+f.id+'" type="checkbox" aria-label="Include '+f.name+'" '+(f.blocked?'disabled':'')+'></label>'+
+        '<div class="flex item" role="cell"><div class="type '+(f.blocked?'bad':f.ext)+'">'+icon(f.blocked?'stop':f.ext)+'</div>'+
+        '<div class="left"><button class="inspect" id="inspect'+f.id+'" aria-label="Inspect '+f.name+'" aria-haspopup="dialog"><span class="fileTitle">'+f.name+'</span>'+icon('detail')+'</button>'+
+        '<span class="path" title="'+f.path+'">'+f.path+'</span></div></div>'+
+        '<div class="issuer" role="cell"><span class="pub">'+(f.publisher||'No verified publisher')+'</span>'+
+        statusLabel(f)+'</div>'+
+        '<div class="rule" role="cell">'+rule+'</div></div>';
+    }).join('');
+    if(!visible.length) $('rows').innerHTML='<div role="row"><div role="cell" class="empty">'+(files.length?'No matching files. Clear the search to see all files.':'The list is empty. Add sample files or reset the demo.')+'</div></div>';
+    for(const f of visible) {
+        $('inspect'+f.id).onclick=()=>inspectFile(f);
+        $('c'+f.id).onchange=ev=>{ f.chosen=ev.target.checked&&!f.blocked; sync() };
+        if(f.verified){
+            const s=$('s'+f.id);s.value=f.rule;
+            s.onchange=ev=>{f.rule=ev.target.value;sync()};
+        }
+    }
+    sync();
+}
+function reset(){
+    files=library.slice(0,4).map(initialized);
+    $('name').value='Vahdet-Design-Apps';$('search').value='';
+    $('guide').hidden=true;$('guideButton').setAttribute('aria-expanded','false');render();
+}
+function popup(title,content,action,fn,only=false) {
+    $('dialogTitle').textContent=title; $('dbody').innerHTML=content;
+    $('cancel').hidden=only; $('confirm').textContent=action; $('confirm').disabled=false; popupAction=fn;
+    if(!$('modal').open) $('modal').showModal();
+    $('modal').scrollTop=0;
+}
+function picker(folder,fromDrop=false){
+    const choices=library.filter(s=>!files.some(f=>s.id===f.id));
+    if(!choices.length) { popup('All samples are in the list','<p>Remove some entries or reset the demo to try again. Real files stay unopened.</p>','Done',null,true);return }
+    const groups=folder?[...new Set(choices.map(f=>f.folder))].map(key=>choices.filter(f=>f.folder===key)):choices.map(f=>[f]);
+    const controls=groups.map((group,i)=>{
+        const f=group[0], caption=folder?group.map(g=>g.name).join(', '):f.state+' · '+f.folder;
+        return '<li><label><input type="'+(folder?'radio':'checkbox')+'" name="demo" value="'+i+'">'+icon(folder?'folder':f.ext)+'<span>'+ (folder?f.folder:f.name)+'<small>'+caption+'</small></span></label></li>';
+    }).join('');
+    popup(folder?'Choose a sample folder':'Choose sample files',
+        '<p>'+(fromDrop?'Your drop was ignored. Select a sample instead. ': '')+(folder?'Each folder adds its remaining sample files.':'Choose one or more fictional files to review.')+'</p><ul class="modalList">'+controls+'</ul>',
+        'Add to review',()=>{
+            const picked=[...$('dbody').querySelectorAll('input:checked')].flatMap(i=>groups[Number(i.value)]).map(initialized);
+            files.push(...picked);$('search').value='';render();
+            if(picked.length)$('inspect'+picked[0].id).focus();
+        });
+    $('confirm').disabled=true;
+    for(const el of $('dbody').querySelectorAll('input'))el.onchange=()=>{$('confirm').disabled=!$('dbody').querySelector('input:checked')};
+}
+$('addFiles').onclick=()=>picker(false);
+$('addFolder').onclick=()=>picker(true);
+$('guideButton').onclick=()=>{$('guide').hidden=!$('guide').hidden;$('guideButton').setAttribute('aria-expanded',String(!$('guide').hidden))};
+$('search').oninput=render;
+$('showAll').onclick=()=>{ $('search').value=''; render(); $('search').focus() };
+$('name').oninput=sync;
+$('selectSigned').onclick=()=>{visible.filter(f=>f.verified).forEach(f=>f.chosen=true);sync()};
+$('clear').onclick=()=>{files.forEach(f=>f.chosen=false);sync()};
+$('remove').onclick=()=>{
+    const {chosen,hidden}=selectionInfo();
+    popup('Remove selected rows?',
+        '<p>Remove '+chosen.length+' selected sample '+(chosen.length===1?'row':'rows')+
+        (hidden?', including '+hidden+' hidden by your search':'')+'? You can add the samples again.</p>',
+        'Remove',()=>{
+            files=files.filter(f=>!f.chosen);
+            $('search').value='';
+            render();
+            $('search').focus();
+        });
+};
+$('reset').onclick=reset;
+$('export').onclick=()=>{
+    const {chosen,unsigned,hidden,counts}=selectionInfo();
+    if(!chosen.length || !validName())return;
+    const rules=chosen.map(f=>{
+        const trust=f.rule==='FilePublisher' ? f.publisher+' · Version '+f.version+' or newer' :
+            (f.publisher || 'Unsigned')+' · This build only';
+        return '<li class="reviewItem"><div class="row"><b>'+f.name+'</b><em>'+f.rule+'</em></div>'+
+            '<small class="'+(f.verified?'':'caution')+'">'+trust+'</small>'+
+            '<small>'+f.path+f.name+'</small>'+
+            (!visible.includes(f)?'<small class="caution">Hidden by search</small>':'')+'</li>';
+    }).join('');
+    popup('Review your sample draft',
+        '<p>Check the base policy ID and the trust granted to each file.</p>'+
+        '<div class="summary"><strong id="draftName"></strong><div>Sample base ID · '+$('guid').value+'</div></div>'+
+        '<div class="reviewCounts">'+chosen.length+' selected · '+counts+'</div>'+
+        (hidden?'<div class="callout warning">Your search hid '+hidden+' selected '+(hidden===1?'file':'files')+'. This review includes every selection.</div>':'')+
+        (unsigned?'<div class="callout warning"><strong>'+unsigned+' unsigned '+(unsigned===1?'file':'files')+'</strong>Verify the origin and contents of each unsigned file before approving its exact build.</div>':'')+
+        '<ul class="modalList">'+rules+'</ul>'+
+        '<p class="disclaimer">Preview only. No policy file was created and no Windows settings changed.</p>','Done',null,true);
+    // Always keep editable input out of the HTML template.
+    $('draftName').textContent=$('name').value.trim();
+};
+$('confirm').onclick=()=>{const fn=popupAction;$('modal').close();if(fn)fn()};
+$('cancel').onclick=$('close').onclick=()=>$('modal').close();
+$('modal').addEventListener('click',e=>{if(e.target===$('modal')){const r=$('modal').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('modal').close()}});
+let depth=0;
+window.addEventListener('dragenter',e=>{ e.preventDefault(); depth++; document.body.classList.add('dragging') });
+window.addEventListener('dragleave',e=>{ e.preventDefault(); depth=Math.max(0,depth-1);if(!depth)document.body.classList.remove('dragging') });
+window.addEventListener('dragover',e=>e.preventDefault());
+window.addEventListener('drop',e=>{e.preventDefault(); depth=0;document.body.classList.remove('dragging'); if(!$('modal').open) picker(false,true)});
+reset();
+</script>
+</body>
+</html>
